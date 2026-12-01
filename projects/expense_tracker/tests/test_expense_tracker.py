@@ -1,6 +1,9 @@
+import sqlite3
 import subprocess
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -9,7 +12,7 @@ class ExpenseTrackerTests(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.data_file = Path(folder.name) / "test.sqlite3"
+        self.data_file = Path(folder.name) / "test # expenses.sqlite3"
 
     def run_tracker(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -49,12 +52,37 @@ class ExpenseTrackerTests(unittest.TestCase):
             ["food\t0.30", "travel\t2.50", "Total\t2.80"],
         )
 
-    def test_empty_database(self):
+    def test_views_do_not_create_a_missing_database(self):
         for command in ("list", "summary"):
             with self.subTest(command=command):
                 result = self.run_tracker(command)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(), "No expenses yet.")
+                self.assertFalse(self.data_file.exists())
+
+    def test_views_leave_an_unrelated_database_unchanged(self):
+        with closing(sqlite3.connect(self.data_file)) as connection, connection:
+            connection.execute("CREATE TABLE notes (text TEXT)")
+        original = self.data_file.read_bytes()
+
+        for command in ("list", "summary"):
+            with self.subTest(command=command):
+                result = self.run_tracker(command)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Could not use the expense database:", result.stderr)
+                self.assertEqual(self.data_file.read_bytes(), original)
+
+    def test_concurrent_adds_keep_both_records(self):
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(self.run_tracker, "add", "Coffee", "0.10", "--category", "Food")
+            second = executor.submit(self.run_tracker, "add", "Toast", "0.20", "--category", "Food")
+            for pending in (first, second):
+                result = pending.result()
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+        summary = self.run_tracker("summary")
+        self.assertEqual(summary.returncode, 0, summary.stderr)
+        self.assertEqual(summary.stdout.splitlines(), ["food\t0.30", "Total\t0.30"])
 
     def test_invalid_amounts_do_not_create_database(self):
         for amount in ("0", "-1", "1.234", "nan", "1e2", "92233720368547758.08"):

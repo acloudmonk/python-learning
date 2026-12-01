@@ -5,10 +5,9 @@ import re
 import sqlite3
 import sys
 from collections import Counter
-from contextlib import closing
 from pathlib import Path
 
-from .storage import Expense, add_expense, initialize, read_expenses
+from .storage import Expense, add_expense, read_expenses
 
 
 def parse_amount(text: str) -> int:
@@ -59,14 +58,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        with closing(sqlite3.connect(args.data_file)) as connection, connection:
-            initialize(connection)
-            if args.command == "add":
-                expense = Expense(args.description, args.category.casefold(), args.amount)
-                add_expense(connection, expense)
-            else:
-                expenses = read_expenses(connection)
-    except sqlite3.Error as error:
+        if args.command == "add":
+            expense = Expense(args.description, args.category.casefold(), args.amount)
+            add_expense(args.data_file, expense)
+        else:
+            expenses = read_expenses(args.data_file)
+    except (OSError, sqlite3.Error) as error:
         print(f"Could not use the expense database: {error}", file=sys.stderr)
         return 1
 

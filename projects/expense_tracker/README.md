@@ -17,6 +17,8 @@ python -m venv .venv
 
 Amounts use one currency per database. Enter a positive amount with up to two decimal places. Categories are grouped without regard to case. The default database is `expenses.sqlite3` in your working directory. To use a different file, pass `--data-file PATH` before the command. Keep custom expense databases outside the repository.
 
+`add` creates the database on the first expense. `list` and `summary` open existing databases in read-only mode. If the file is missing, they display `No expenses yet.` without creating it.
+
 The source in `src/expense_tracker/` keeps command-line input and output in `cli.py` and database operations in `storage.py`. The `Expense` dataclass defines each record. [argparse](https://docs.python.org/3/library/argparse.html) · [dataclasses](https://docs.python.org/3/library/dataclasses.html) · [sqlite3](https://docs.python.org/3/library/sqlite3.html)
 
 ## Test
