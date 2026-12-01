@@ -41,6 +41,43 @@ class WordFrequencyTests(unittest.TestCase):
                 [{"word": "cat", "count": 2}, {"word": "dog", "count": 1}],
             )
 
+    def test_top_limit_breaks_a_tie_at_the_cutoff_in_csv_and_json(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "words.txt"
+            source.write_text("zebra zebra zebra pear pear apple apple", encoding="utf-8")
+            csv_path = root / "top.csv"
+            json_path = root / "top.json"
+
+            self.assertEqual(main([str(source), str(csv_path), "--top", "2"]), 0)
+            with csv_path.open(encoding="utf-8", newline="") as report:
+                self.assertEqual(
+                    list(csv.reader(report)),
+                    [["word", "count"], ["zebra", "3"], ["apple", "2"]],
+                )
+
+            self.assertEqual(main([str(source), str(json_path), "--top", "2"]), 0)
+            self.assertEqual(
+                json.loads(json_path.read_text(encoding="utf-8")),
+                [{"word": "zebra", "count": 3}, {"word": "apple", "count": 2}],
+            )
+
+    def test_top_limit_rejects_invalid_values_before_creating_a_report(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "words.txt"
+            source.write_text("Cat, dog. Cat!", encoding="utf-8")
+            report = root / "top.csv"
+
+            for value in ("0", "-1", "many"):
+                with self.subTest(value=value):
+                    errors = StringIO()
+                    with redirect_stderr(errors), self.assertRaises(SystemExit) as error:
+                        main([str(source), str(report), "--top", value])
+                    self.assertEqual(error.exception.code, 2)
+                    self.assertIn("--top", errors.getvalue())
+                    self.assertFalse(report.exists())
+
     def test_missing_source_and_existing_report(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
