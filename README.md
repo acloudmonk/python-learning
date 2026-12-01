@@ -70,6 +70,8 @@ The [monthly budgets milestone](projects/expense_tracker/README.md#monthly-budge
 
 The [CSV import milestone](projects/expense_tracker/README.md#import-expenses-from-csv) adds input validation, a read-only preview, and transaction IDs so a file can be imported again without duplicating expenses.
 
+The [transaction review milestone](projects/expense_tracker/README.md#review-and-correct-expenses) adds expense IDs, local corrections, voids, and a history that preserves original values for re-imports.
+
 ## GitHub workflow
 
 1. Start a focused feature branch from current `main` for each change.

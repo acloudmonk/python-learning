@@ -576,3 +576,174 @@ class ExpenseTrackerTests(unittest.TestCase):
         listing = self.run_tracker("list")
         self.assertEqual(listing.returncode, 0, listing.stderr)
         self.assertEqual(listing.stdout.splitlines(), ["0.10\tfood\tCoffee"])
+
+    def test_expense_ids_allow_inspecting_import_origin(self):
+        path = self.write_import("external-42,2024-02-29,Coffee,Food,0.10\n")
+        imported = self.run_tracker("import", str(path), "--source", "Sample statement")
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+        listing = self.run_tracker("list", "--show-id", "--show-date")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(listing.stdout.strip(), "1\t2024-02-29\t0.10\tfood\tCoffee")
+
+        details = self.run_tracker("expense", "show", "1")
+        self.assertEqual(details.returncode, 0, details.stderr)
+        for field in (
+            "ID\t1", "Date\t2024-02-29", "Amount\t0.10", "Category\tfood",
+            "Description\tCoffee", "Import source\tsample statement", "Transaction ID\texternal-42",
+        ):
+            self.assertIn(field, details.stdout.splitlines())
+
+    def test_unknown_and_invalid_expense_ids_do_not_create_database(self):
+        for expense_id, status, message in (
+            ("1", 1, "Expense 1 was not found."),
+            ("0", 2, "positive expense ID"),
+            ("9223372036854775808", 2, "SQLite's integer range"),
+        ):
+            with self.subTest(expense_id=expense_id):
+                result = self.run_tracker("expense", "show", expense_id)
+                self.assertEqual(result.returncode, status)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.data_file.exists())
+
+    def test_edits_move_spending_and_reimports_compare_the_original_values(self):
+        original = "ref-1,2024-02-29,Coffee,Food,0.10\n"
+        path = self.write_import(original)
+        import_args = ("import", str(path), "--source", "Sample")
+        imported = self.run_tracker(*import_args)
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+
+        correction = (
+            "expense", "edit", "1", "--description", "Station coffee",
+            "--category", "Travel", "--date", "2024-03-01",
+        )
+        for expected in ("Updated expense 1.", "Expense 1 already has those details."):
+            result = self.run_tracker(*correction)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), expected)
+        latest = self.run_tracker("expense", "edit", "1", "--description", "Station cafe")
+        self.assertEqual(latest.returncode, 0, latest.stderr)
+
+        preview = self.run_tracker(*import_args, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(preview.stdout.strip(), "Dry run: 0 to import, 1 to skip.")
+        retry = self.run_tracker(*import_args)
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(retry.stdout.strip(), "Import complete: 0 added, 1 skipped.")
+
+        self.write_import("ref-1,2024-03-01,Station cafe,Travel,0.10\n")
+        conflict = self.run_tracker(*import_args)
+        self.assertEqual(conflict.returncode, 1)
+        self.assertIn("Line 2: transaction ID 'ref-1'", conflict.stderr)
+
+        february = self.run_tracker("summary", "--month", "2024-02")
+        march = self.run_tracker("summary", "--month", "2024-03")
+        self.assertEqual(february.returncode, 0, february.stderr)
+        self.assertEqual(march.returncode, 0, march.stderr)
+        self.assertEqual(february.stdout.strip(), "Total\t0.00")
+        self.assertEqual(march.stdout.splitlines(), ["travel\t0.10", "Total\t0.10"])
+
+        details = self.run_tracker("expense", "show", "1")
+        self.assertEqual(details.returncode, 0, details.stderr)
+        self.assertIn("Description\tStation cafe", details.stdout.splitlines())
+        self.assertIn("Transaction ID\tref-1", details.stdout.splitlines())
+        edits = [line.split("\t", 1)[1] for line in details.stdout.splitlines() if "\tEdited\t" in line]
+        self.assertEqual(
+            edits, ["Edited\t2024-02-29\tfood\tCoffee", "Edited\t2024-03-01\ttravel\tStation coffee"]
+        )
+
+    def test_voids_stay_visible_in_history_without_counting_toward_reports(self):
+        path = self.write_import("ref-1,2024-02-29,Coffee,Food,0.10\n")
+        import_args = ("import", str(path), "--source", "Sample")
+        for arguments in (
+            import_args,
+            ("add", "Toast", "0.20", "--category", "Food", "--date", "2024-02-29"),
+            ("budget", "set", "0.30", "--category", "Food", "--month", "2024-02"),
+        ):
+            result = self.run_tracker(*arguments)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        for expected in ("Voided expense 1.", "Expense 1 is already voided."):
+            result = self.run_tracker("expense", "void", "1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), expected)
+        edit = self.run_tracker("expense", "edit", "1", "--category", "Travel")
+        self.assertEqual(edit.returncode, 1)
+        self.assertIn("voided and cannot be edited", edit.stderr)
+
+        retry = self.run_tracker(*import_args)
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(retry.stdout.strip(), "Import complete: 0 added, 1 skipped.")
+
+        default_list = self.run_tracker("list")
+        listing = self.run_tracker("list", "--show-id", "--include-voided")
+        summary = self.run_tracker("summary")
+        budget = self.run_tracker("budget", "report", "--month", "2024-02")
+        for result in (default_list, listing, summary, budget):
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(default_list.stdout.strip(), "0.20\tfood\tToast")
+        self.assertEqual(
+            listing.stdout.splitlines(),
+            ["1\t0.10\tfood\tCoffee\tVoided", "2\t0.20\tfood\tToast\tActive"],
+        )
+        self.assertEqual(summary.stdout.splitlines(), ["food\t0.20", "Total\t0.20"])
+        self.assertEqual(
+            budget.stdout.splitlines()[1:], ["food\t0.30\t0.20\t0.10\tWithin budget"]
+        )
+        details = self.run_tracker("expense", "show", "1")
+        self.assertEqual(details.returncode, 0, details.stderr)
+        self.assertIn("Status\tVoided", details.stdout.splitlines())
+        self.assertEqual(details.stdout.count("\tVoided\t2024-02-29\tfood\tCoffee"), 1)
+
+    def test_failed_legacy_edit_rolls_back_the_schema_and_history(self):
+        with closing(sqlite3.connect(self.data_file)) as connection, connection:
+            connection.execute(
+                """
+                CREATE TABLE expenses (
+                    id INTEGER PRIMARY KEY,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    amount_cents INTEGER NOT NULL
+                )
+                """
+            )
+            connection.execute("INSERT INTO expenses VALUES (7, 'Legacy coffee', 'food', 150)")
+            connection.execute(
+                """
+                CREATE TRIGGER reject_category BEFORE UPDATE ON expenses
+                WHEN NEW.category = 'blocked'
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated update failure');
+                END
+                """
+            )
+
+        attempted = self.run_tracker("expense", "edit", "7", "--category", "Blocked")
+        self.assertEqual(attempted.returncode, 1)
+        self.assertIn("simulated update failure", attempted.stderr)
+        with closing(sqlite3.connect(self.data_file)) as connection:
+            self.assertEqual(connection.execute("SELECT * FROM expenses").fetchall(), [
+                (7, "Legacy coffee", "food", 150)
+            ])
+            self.assertIsNone(connection.execute(
+                "SELECT name FROM sqlite_schema WHERE name = 'expense_history'"
+            ).fetchone())
+
+        update = self.run_tracker("expense", "edit", "7", "--category", "Travel")
+        self.assertEqual(update.returncode, 0, update.stderr)
+        details = self.run_tracker("expense", "show", "7")
+        self.assertEqual(details.returncode, 0, details.stderr)
+        self.assertIn("Date\tUnknown", details.stdout.splitlines())
+        self.assertIn("\tEdited\tUnknown\tfood\tLegacy coffee", details.stdout)
+
+    def test_expense_mutations_validate_before_creating_files(self):
+        for arguments, status, message in (
+            (("edit", "1"), 2, "provide at least one"),
+            (("edit", "1", "--date", "2025-02-29"), 2, "YYYY-MM-DD"),
+            (("edit", "1", "--category", "Food"), 1, "Expense 1 was not found."),
+            (("void", "1"), 1, "Expense 1 was not found."),
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.run_tracker("expense", *arguments)
+                self.assertEqual(result.returncode, status)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.data_file.exists())

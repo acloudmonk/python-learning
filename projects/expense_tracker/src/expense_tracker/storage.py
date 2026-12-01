@@ -3,8 +3,8 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 
@@ -14,6 +14,24 @@ class Expense:
     category: str
     amount_cents: int
     spent_on: date | None = None
+    id: int | None = None
+    voided_at: str | None = None
+
+
+@dataclass(frozen=True)
+class ExpenseChange:
+    action: str
+    changed_at: str
+    previous_description: str
+    previous_category: str
+    previous_spent_on: str | None
+
+
+@dataclass(frozen=True)
+class ExpenseDetails:
+    expense: Expense
+    import_origin: tuple[str, str] | None
+    history: list[ExpenseChange]
 
 
 @dataclass(frozen=True)
@@ -27,8 +45,12 @@ class ImportConflictError(ValueError):
     """An imported transaction ID is already associated with different details."""
 
 
-def _has_expense_dates(connection: sqlite3.Connection) -> bool:
-    return any(column[1] == "spent_on" for column in connection.execute("PRAGMA table_info(expenses)"))
+class ExpenseChangeError(ValueError):
+    """The expense cannot be edited or voided."""
+
+
+def _expense_columns(connection: sqlite3.Connection) -> set[str]:
+    return {column[1] for column in connection.execute("PRAGMA table_info(expenses)")}
 
 
 @contextmanager
@@ -63,7 +85,7 @@ def add_expense(path: Path, expense: Expense) -> None:
 
 def _ensure_dated_expenses(connection: sqlite3.Connection) -> None:
     _initialize_expenses(connection)
-    if not _has_expense_dates(connection):
+    if "spent_on" not in _expense_columns(connection):
         connection.execute("ALTER TABLE expenses ADD COLUMN spent_on TEXT")
 
 
@@ -101,13 +123,16 @@ def read_expenses(
     category: str | None = None,
     start: date | None = None,
     end: date | None = None,
+    include_voided: bool = False,
 ) -> list[Expense]:
     uri = _existing_database_uri(path, mode="ro")
     if uri is None:
         return []
 
     with closing(sqlite3.connect(uri, uri=True, autocommit=False)) as connection:
-        return _select_expenses(connection, category=category, start=start, end=end)
+        return _select_expenses(
+            connection, category=category, start=start, end=end, include_voided=include_voided
+        )
 
 
 def _select_expenses(
@@ -116,12 +141,24 @@ def _select_expenses(
     category: str | None = None,
     start: date | None = None,
     end: date | None = None,
+    expense_id: int | None = None,
+    include_voided: bool = False,
 ) -> list[Expense]:
-    # Older databases can be viewed without running a write migration.
-    date_column = "spent_on" if _has_expense_dates(connection) else "NULL"
-    query = f"SELECT description, category, amount_cents, {date_column} FROM expenses"
+    # Treat missing optional columns as NULL when reading earlier schemas.
+    columns = _expense_columns(connection)
+    date_column = "spent_on" if "spent_on" in columns else "NULL"
+    void_column = "voided_at" if "voided_at" in columns else "NULL"
+    query = (
+        f"SELECT description, category, amount_cents, {date_column}, id, {void_column} "
+        "FROM expenses"
+    )
     filters: list[str] = []
-    parameters: list[str] = []
+    parameters: list[str | int] = []
+    if not include_voided and "voided_at" in columns:
+        filters.append("voided_at IS NULL")
+    if expense_id is not None:
+        filters.append("id = ?")
+        parameters.append(expense_id)
     if category is not None:
         filters.append("category = ?")
         parameters.append(category)
@@ -138,8 +175,10 @@ def _select_expenses(
         Expense(
             description, stored_category, cents,
             date.fromisoformat(spent_on) if spent_on is not None else None,
+            id=record_id,
+            voided_at=voided_at,
         )
-        for description, stored_category, cents, spent_on in rows
+        for description, stored_category, cents, spent_on, record_id, voided_at in rows
     ]
 
 
@@ -148,6 +187,119 @@ def _has_table(connection: sqlite3.Connection, table: str) -> bool:
         "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", (table,)
     )
     return result.fetchone() is not None
+
+
+def read_expense_details(path: Path, expense_id: int) -> ExpenseDetails | None:
+    uri = _existing_database_uri(path, mode="ro")
+    if uri is None:
+        return None
+
+    with closing(sqlite3.connect(uri, uri=True, autocommit=False)) as connection:
+        matches = _select_expenses(connection, expense_id=expense_id, include_voided=True)
+        if not matches:
+            return None
+        origin = None
+        if _has_table(connection, "expense_imports"):
+            origin = connection.execute(
+                "SELECT source, transaction_id FROM expense_imports WHERE expense_id = ?",
+                (expense_id,),
+            ).fetchone()
+        history: list[ExpenseChange] = []
+        if _has_table(connection, "expense_history"):
+            rows = connection.execute(
+                """
+                SELECT action, changed_at, previous_description, previous_category, previous_spent_on
+                FROM expense_history WHERE expense_id = ? ORDER BY id
+                """,
+                (expense_id,),
+            )
+            history = [ExpenseChange(*row) for row in rows]
+        return ExpenseDetails(matches[0], origin, history)
+
+
+@contextmanager
+def _change_expense(path: Path, expense_id: int) -> Iterator[tuple[sqlite3.Connection, Expense]]:
+    uri = _existing_database_uri(path, mode="rw")
+    if uri is None:
+        raise ExpenseChangeError(f"Expense {expense_id} was not found.")
+
+    with _write_transaction(uri, uri=True) as connection:
+        matches = _select_expenses(connection, expense_id=expense_id, include_voided=True)
+        if not matches:
+            raise ExpenseChangeError(f"Expense {expense_id} was not found.")
+        yield connection, matches[0]
+
+
+def _record_change(
+    connection: sqlite3.Connection, expense_id: int, expense: Expense, action: str, changed_at: str
+) -> None:
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS expense_history (
+            id INTEGER PRIMARY KEY,
+            expense_id INTEGER NOT NULL REFERENCES expenses(id),
+            action TEXT NOT NULL CHECK (action IN ('edited', 'voided')),
+            changed_at TEXT NOT NULL,
+            previous_description TEXT NOT NULL,
+            previous_category TEXT NOT NULL,
+            previous_spent_on TEXT
+        )
+        """
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS expense_history_by_expense ON expense_history(expense_id, id)"
+    )
+    previous_date = expense.spent_on.isoformat() if expense.spent_on is not None else None
+    connection.execute(
+        """
+        INSERT INTO expense_history
+            (expense_id, action, changed_at, previous_description, previous_category, previous_spent_on)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (expense_id, action, changed_at, expense.description, expense.category, previous_date),
+    )
+
+
+def edit_expense(
+    path: Path,
+    expense_id: int,
+    *,
+    description: str | None,
+    category: str | None,
+    spent_on: date | None,
+) -> bool:
+    with _change_expense(path, expense_id) as (connection, expense):
+        if expense.voided_at is not None:
+            raise ExpenseChangeError(f"Expense {expense_id} is voided and cannot be edited.")
+        revised = replace(
+            expense,
+            description=description if description is not None else expense.description,
+            category=category if category is not None else expense.category,
+            spent_on=spent_on if spent_on is not None else expense.spent_on,
+        )
+        if revised == expense:
+            return False
+
+        _ensure_dated_expenses(connection)
+        _record_change(connection, expense_id, expense, "edited", datetime.now(UTC).isoformat(timespec="seconds"))
+        revised_date = revised.spent_on.isoformat() if revised.spent_on is not None else None
+        connection.execute(
+            "UPDATE expenses SET description = ?, category = ?, spent_on = ? WHERE id = ?",
+            (revised.description, revised.category, revised_date, expense_id),
+        )
+        return True
+
+
+def void_expense(path: Path, expense_id: int) -> bool:
+    with _change_expense(path, expense_id) as (connection, expense):
+        if expense.voided_at is not None:
+            return False
+        if "voided_at" not in _expense_columns(connection):
+            connection.execute("ALTER TABLE expenses ADD COLUMN voided_at TEXT")
+        timestamp = datetime.now(UTC).isoformat(timespec="seconds")
+        _record_change(connection, expense_id, expense, "voided", timestamp)
+        connection.execute("UPDATE expenses SET voided_at = ? WHERE id = ?", (timestamp, expense_id))
+        return True
 
 
 def set_budget(path: Path, month: str, category: str, amount_cents: int) -> None:
@@ -225,11 +377,13 @@ def _find_new_imports(
     if not _has_table(connection, "expense_imports"):
         return rows
 
+    has_history = _has_table(connection, "expense_history")
     pending: list[ImportRow] = []
     for row in rows:
         existing = connection.execute(
             """
-            SELECT expenses.description, expenses.category, expenses.amount_cents, expenses.spent_on
+            SELECT expenses.id, expenses.description, expenses.category, expenses.amount_cents,
+                expenses.spent_on
             FROM expense_imports
             JOIN expenses ON expenses.id = expense_imports.expense_id
             WHERE expense_imports.source = ? AND expense_imports.transaction_id = ?
@@ -238,7 +392,21 @@ def _find_new_imports(
         ).fetchone()
         if existing is None:
             pending.append(row)
-        elif existing != _expense_values(row.expense):
+            continue
+
+        expense_id, description, category, amount_cents, spent_on = existing
+        if has_history:
+            # The first history row records the values before any local change.
+            original = connection.execute(
+                """
+                SELECT previous_description, previous_category, previous_spent_on
+                FROM expense_history WHERE expense_id = ? ORDER BY id LIMIT 1
+                """,
+                (expense_id,),
+            ).fetchone()
+            if original is not None:
+                description, category, spent_on = original
+        if (description, category, amount_cents, spent_on) != _expense_values(row.expense):
             raise ImportConflictError(
                 f"Line {row.line_number}: transaction ID {row.transaction_id!r} "
                 f"already exists for source {source!r} with different details."

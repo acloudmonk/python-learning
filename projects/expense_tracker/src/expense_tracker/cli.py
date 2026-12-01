@@ -12,14 +12,18 @@ from pathlib import Path
 from .csv_import import ExpenseCSVError, read_expense_csv
 from .storage import (
     Expense,
+    ExpenseChangeError,
     ImportConflictError,
     add_expense,
+    edit_expense,
     import_expenses,
     read_budget_activity,
     read_budgets,
+    read_expense_details,
     read_expenses,
     remove_budget,
     set_budget,
+    void_expense,
 )
 from .validation import parse_amount, parse_date
 
@@ -43,6 +47,64 @@ def format_amount(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     whole, fraction = divmod(abs(cents), 100)
     return f"{sign}{whole}.{fraction:02d}"
+
+
+def parse_expense_id(text: str) -> int:
+    try:
+        expense_id = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("use a positive expense ID") from None
+    if not 1 <= expense_id <= 2**63 - 1:
+        raise argparse.ArgumentTypeError("use a positive expense ID within SQLite's integer range")
+    return expense_id
+
+
+def show_expense(path: Path, expense_id: int) -> int:
+    details = read_expense_details(path, expense_id)
+    if details is None:
+        print(f"Expense {expense_id} was not found.", file=sys.stderr)
+        return 1
+
+    item = details.expense
+    print(f"ID\t{item.id}")
+    print(f"Status\t{'Voided' if item.voided_at is not None else 'Active'}")
+    print(f"Date\t{item.spent_on.isoformat() if item.spent_on is not None else 'Unknown'}")
+    print(f"Amount\t{format_amount(item.amount_cents)}")
+    print(f"Category\t{item.category}")
+    print(f"Description\t{item.description}")
+    if details.import_origin is not None:
+        source, transaction_id = details.import_origin
+        print(f"Import source\t{source}")
+        print(f"Transaction ID\t{transaction_id}")
+    if details.history:
+        print("History (previous date, category, description)")
+        for change in details.history:
+            print(
+                f"{change.changed_at}\t{change.action.title()}\t{change.previous_spent_on or 'Unknown'}"
+                f"\t{change.previous_category}\t{change.previous_description}"
+            )
+    return 0
+
+
+def run_expense_command(args: argparse.Namespace) -> int:
+    expense_id = args.expense_id
+    if args.expense_command == "show":
+        return show_expense(args.data_file, expense_id)
+
+    if args.expense_command == "edit":
+        category = args.category.casefold() if args.category is not None else None
+        if edit_expense(
+            args.data_file, expense_id, description=args.description, category=category,
+            spent_on=args.date,
+        ):
+            print(f"Updated expense {expense_id}.")
+        else:
+            print(f"Expense {expense_id} already has those details.")
+    elif void_expense(args.data_file, expense_id):
+        print(f"Voided expense {expense_id}.")
+    else:
+        print(f"Expense {expense_id} is already voided.")
+    return 0
 
 
 def write_summary_csv(path: Path, rows: list[tuple[str, str]]) -> None:
@@ -168,6 +230,10 @@ def main(argv: list[str] | None = None) -> int:
     listing.add_argument("--from", dest="start", type=parse_date, metavar="YYYY-MM-DD", help="Earliest date")
     listing.add_argument("--to", dest="end", type=parse_date, metavar="YYYY-MM-DD", help="Latest date")
     listing.add_argument("--show-date", action="store_true", help="Include a date column")
+    listing.add_argument("--show-id", action="store_true", help="Include the tracker expense ID")
+    listing.add_argument(
+        "--include-voided", action="store_true", help="Include voided expenses and a status column"
+    )
     summary = commands.add_parser("summary", help="Show totals by category")
     summary.set_defaults(category=None)
     summary.add_argument("--month", type=parse_month, metavar="YYYY-MM", help="Report on this month")
@@ -190,14 +256,30 @@ def main(argv: list[str] | None = None) -> int:
     importer.add_argument("--source", type=non_empty, required=True, help="Stable name for the source")
     importer.add_argument("--dry-run", action="store_true", help="Validate and preview without writing")
 
+    expense_parser = commands.add_parser("expense", help="Review or correct an expense")
+    expense_commands = expense_parser.add_subparsers(dest="expense_command", required=True)
+    expense_show = expense_commands.add_parser("show", help="Show expense details and import source")
+    expense_edit = expense_commands.add_parser("edit", help="Correct an expense's details")
+    expense_edit.add_argument("--description", type=non_empty)
+    expense_edit.add_argument("--category", type=non_empty)
+    expense_edit.add_argument("--date", type=parse_date, metavar="YYYY-MM-DD")
+    expense_void = expense_commands.add_parser("void", help="Exclude an expense from reports")
+    for command in (expense_show, expense_edit, expense_void):
+        command.add_argument("expense_id", type=parse_expense_id, metavar="ID")
+
     args = parser.parse_args(argv)
 
     if args.command == "list" and args.start and args.end and args.start > args.end:
         listing.error("--from must be on or before --to")
     if args.command == "summary" and args.csv is not None and args.month is None:
         summary.error("--csv requires --month")
+    if args.command == "expense" and args.expense_command == "edit":
+        if args.description is None and args.category is None and args.date is None:
+            expense_edit.error("provide at least one of --description, --category, or --date")
 
     try:
+        if args.command == "expense":
+            return run_expense_command(args)
         if args.command == "import":
             return run_import_command(args)
         if args.command == "budget":
@@ -213,7 +295,13 @@ def main(argv: list[str] | None = None) -> int:
                 start, end = args.month or (None, None)
             else:
                 start, end = args.start, args.end
-            expenses = read_expenses(args.data_file, category=category, start=start, end=end)
+            expenses = read_expenses(
+                args.data_file, category=category, start=start, end=end,
+                include_voided=args.command == "list" and args.include_voided,
+            )
+    except ExpenseChangeError as error:
+        print(error, file=sys.stderr)
+        return 1
     except (OSError, sqlite3.Error) as error:
         print(f"Could not use the expense database: {error}", file=sys.stderr)
         return 1
@@ -233,6 +321,10 @@ def main(argv: list[str] | None = None) -> int:
             if args.show_date:
                 spent_on = item.spent_on.isoformat() if item.spent_on is not None else "Unknown"
                 row = f"{spent_on}\t{row}"
+            if args.show_id:
+                row = f"{item.id}\t{row}"
+            if args.include_voided:
+                row += "\tVoided" if item.voided_at is not None else "\tActive"
             print(row)
     else:
         totals: Counter[str] = Counter()
