@@ -53,8 +53,10 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("description", type=non_empty)
     add.add_argument("amount", type=parse_amount)
     add.add_argument("--category", type=non_empty, required=True)
-    commands.add_parser("list", help="Show expenses in entry order")
-    commands.add_parser("summary", help="Show totals by category")
+    listing = commands.add_parser("list", help="Show expenses in entry order")
+    listing.add_argument("--category", type=non_empty, help="Show only this category")
+    summary = commands.add_parser("summary", help="Show totals by category")
+    summary.set_defaults(category=None)
     args = parser.parse_args(argv)
 
     try:
@@ -62,7 +64,8 @@ def main(argv: list[str] | None = None) -> int:
             expense = Expense(args.description, args.category.casefold(), args.amount)
             add_expense(args.data_file, expense)
         else:
-            expenses = read_expenses(args.data_file)
+            category = args.category.casefold() if args.category is not None else None
+            expenses = read_expenses(args.data_file, category=category)
     except (OSError, sqlite3.Error) as error:
         print(f"Could not use the expense database: {error}", file=sys.stderr)
         return 1
@@ -70,7 +73,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "add":
         print(f"Added {format_amount(expense.amount_cents)} to {expense.category}.")
     elif not expenses:
-        print("No expenses yet.")
+        if category is None:
+            print("No expenses yet.")
+        else:
+            print(f"No expenses found in category: {args.category}.")
     elif args.command == "list":
         for item in expenses:
             print(f"{format_amount(item.amount_cents)}\t{item.category}\t{item.description}")

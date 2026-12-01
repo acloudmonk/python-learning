@@ -60,6 +60,10 @@ Use the Python documentation for language and library behavior. Harvard's curren
 
 Use descriptive `snake_case` filenames for standalone exercises and record their order in the index. Give each installable project a README, `pyproject.toml`, a `src/` package, and its own tests. [PEP 8](https://peps.python.org/pep-0008/) · [Exercism Python exercises](https://github.com/exercism/python/tree/main/exercises) · [PyPA sample project](https://github.com/pypa/sampleproject)
 
+## Beyond the eight-week roadmap
+
+Practice SQL filters with the expense tracker's `list --category` command. Follow the category from the CLI to the parameterized `WHERE` clause in `storage.py`. [Expense tracker](projects/expense_tracker/README.md#install-and-run)
+
 ## GitHub workflow
 
 1. Start a focused feature branch from current `main` for each change.

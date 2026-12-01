@@ -83,6 +83,37 @@ class ExpenseTrackerTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), "No expenses yet.")
                 self.assertFalse(self.data_file.exists())
 
+    def test_list_filters_by_category_in_entry_order(self):
+        for description, amount, category in (
+            ("Coffee", "0.10", "Food"),
+            ("Bus fare", "2.50", "Travel"),
+            ("Toast", "0.20", "food"),
+            ("Supplies", "1.00", "Maker's club"),
+        ):
+            result = self.run_tracker("add", description, amount, "--category", category)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        for category, expected in (
+            ("  FOOD  ", ["0.10\tfood\tCoffee", "0.20\tfood\tToast"]),
+            ("MAKER'S CLUB", ["1.00\tmaker's club\tSupplies"]),
+            ("Books", ["No expenses found in category: Books."]),
+        ):
+            with self.subTest(category=category):
+                result = self.run_tracker("list", "--category", category)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), expected)
+
+    def test_list_filter_does_not_create_a_missing_database(self):
+        result = self.run_tracker("list", "--category", "Food")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "No expenses found in category: Food.")
+        self.assertFalse(self.data_file.exists())
+
+        invalid = self.run_tracker("list", "--category", "  ")
+        self.assertEqual(invalid.returncode, 2)
+        self.assertIn("--category", invalid.stderr)
+        self.assertFalse(self.data_file.exists())
+
     def test_views_leave_an_unrelated_database_unchanged(self):
         with closing(sqlite3.connect(self.data_file)) as connection, connection:
             connection.execute("CREATE TABLE notes (text TEXT)")

@@ -31,7 +31,7 @@ def add_expense(path: Path, expense: Expense) -> None:
         )
 
 
-def read_expenses(path: Path) -> list[Expense]:
+def read_expenses(path: Path, *, category: str | None = None) -> list[Expense]:
     try:
         path.stat()
     except FileNotFoundError:
@@ -42,8 +42,12 @@ def read_expenses(path: Path) -> list[Expense]:
         # SQLite expects a Windows network share in the path, with an empty URI host.
         uri = uri.replace("file://", "file:///%2F", 1)
 
+    query = "SELECT description, category, amount_cents FROM expenses"
+    parameters: tuple[str, ...] = ()
+    if category is not None:
+        query += " WHERE category = ?"
+        parameters = (category,)
+
     with closing(sqlite3.connect(f"{uri}?mode=ro", uri=True)) as connection:
-        rows = connection.execute(
-            "SELECT description, category, amount_cents FROM expenses ORDER BY id"
-        )
-        return [Expense(description, category, cents) for description, category, cents in rows]
+        rows = connection.execute(query + " ORDER BY id", parameters)
+        return [Expense(description, stored_category, cents) for description, stored_category, cents in rows]

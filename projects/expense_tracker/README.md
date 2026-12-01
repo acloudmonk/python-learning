@@ -12,12 +12,15 @@ python -m venv .venv
 .\.venv\Scripts\expense-tracker.exe add "Lunch" 12.50 --category Food
 .\.venv\Scripts\expense-tracker.exe add "Bus fare" 2.75 --category Travel
 .\.venv\Scripts\expense-tracker.exe list
+.\.venv\Scripts\expense-tracker.exe list --category Food
 .\.venv\Scripts\expense-tracker.exe summary
 ```
 
 Amounts use one currency per database. Enter a positive amount with up to two decimal places. Categories are grouped without regard to case. The default database is `expenses.sqlite3` in your working directory. To use a different file, pass `--data-file PATH` before the command. Keep custom expense databases outside the repository.
 
-`add` creates the database on the first expense. `list` and `summary` open existing databases in read-only mode. If the file is missing, they display `No expenses yet.` without creating it.
+`add` creates the database on the first expense. `list` and `summary` open existing databases in read-only mode. With no filter, both commands display `No expenses yet.` if the database file is missing.
+
+Use `list --category NAME` to show only expenses from one category, in entry order. The filter ignores capitalization and surrounding spaces and matches the full category name. SQLite binds the name to a `WHERE category = ?` placeholder. [Binding values in SQLite queries](https://docs.python.org/3/library/sqlite3.html#how-to-use-placeholders-to-bind-values-in-sql-queries)
 
 The source in `src/expense_tracker/` keeps command-line input and output in `cli.py` and database operations in `storage.py`. The `Expense` dataclass defines each record. [argparse](https://docs.python.org/3/library/argparse.html) · [dataclasses](https://docs.python.org/3/library/dataclasses.html) · [sqlite3](https://docs.python.org/3/library/sqlite3.html)
 
