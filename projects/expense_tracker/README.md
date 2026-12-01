@@ -26,7 +26,7 @@ The source in `src/expense_tracker/` keeps command-line input and output in `cli
 
 ## Monthly spending reports
 
-New expenses use today's local date unless you pass `--date YYYY-MM-DD`. The first `add` against an older database upgrades its schema and preserves the original records. Older expenses display `Unknown` with `list --show-date` and count toward the all-time summary. Date filters and monthly summaries include dated expenses only.
+New expenses use today's local date unless you pass `--date YYYY-MM-DD`. When the tracker first writes expense details to an older database, it upgrades the date schema and preserves the existing records. Older expenses display `Unknown` with `list --show-date` and count toward the all-time summary. Date filters and monthly summaries include dated expenses only.
 
 ```powershell
 .\.venv\Scripts\expense-tracker.exe add "Train fare" 15.20 --category Travel --date 2026-11-28
@@ -70,6 +70,20 @@ Each row needs a transaction ID, a date in `YYYY-MM-DD` format, a description, a
 ```
 
 The dry run reports how many rows would be imported or skipped without writing to SQLite. The importer trims surrounding whitespace, treats source and category names without regard to capitalization, and treats transaction IDs as case-sensitive. An identical transaction under the same source and ID is skipped, including on re-import. The same ID with different details is reported as a conflict. Errors identify the affected CSV lines, and a failed import rolls back the whole batch. [Python CSV files](https://docs.python.org/3/library/csv.html) · [SQLite transactions](https://sqlite.org/lang_transaction.html)
+
+## Review and correct expenses
+
+Use `list --show-id` to find an expense's tracker ID. That ID works with `expense show`, `expense edit`, and `expense void`. Imported expenses also show the source name and the source's transaction ID.
+
+```powershell
+.\.venv\Scripts\expense-tracker.exe list --show-id --show-date
+.\.venv\Scripts\expense-tracker.exe expense show 1
+.\.venv\Scripts\expense-tracker.exe expense edit 1 --description "Station coffee" --category Travel --date 2026-11-04
+.\.venv\Scripts\expense-tracker.exe expense void 1
+.\.venv\Scripts\expense-tracker.exe list --show-id --include-voided
+```
+
+Edits can change the description, category, or date. The tracker records the previous details and a UTC timestamp in the same SQLite transaction as each change. Voided expenses stay visible in `expense show` and in lists with `--include-voided`. Default lists, summaries, exports, and budget reports only count active expenses. Re-import checks the original imported details and preserves local corrections and voids. [SQLite transactions](https://sqlite.org/lang_transaction.html)
 
 ## Build a distribution
 
