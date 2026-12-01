@@ -64,6 +64,8 @@ Use descriptive `snake_case` filenames for standalone exercises and record their
 
 Practice SQL filters with the expense tracker's `list --category` command. Follow the category from the CLI to the parameterized `WHERE` clause in `storage.py`. [Expense tracker](projects/expense_tracker/README.md#install-and-run)
 
+The [monthly reporting milestone](projects/expense_tracker/README.md#monthly-spending-reports) adds a database migration, inclusive date filters, and CSV export. Compare the CLI and CSV totals and trace how older undated expenses stay visible in the all-time report.
+
 ## GitHub workflow
 
 1. Start a focused feature branch from current `main` for each change.

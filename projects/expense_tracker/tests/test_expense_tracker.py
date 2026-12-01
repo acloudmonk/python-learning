@@ -1,9 +1,11 @@
+import csv
 import sqlite3
 import subprocess
 import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 from sysconfig import get_path
 from tempfile import TemporaryDirectory
@@ -152,3 +154,154 @@ class ExpenseTrackerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Could not use the expense database:", result.stderr)
         self.assertEqual(self.data_file.read_text(encoding="utf-8"), "not a database")
+
+    def test_add_defaults_to_the_local_date(self):
+        before = date.today().isoformat()
+        result = self.run_tracker("add", "Coffee", "2.50", "--category", "Food")
+        after = date.today().isoformat()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        listing = self.run_tracker("list", "--show-date")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertIn(
+            listing.stdout.strip(),
+            {f"{day}\t2.50\tfood\tCoffee" for day in (before, after)},
+        )
+
+    def test_date_range_includes_both_bounds_and_combines_with_category(self):
+        for description, day, category in (
+            ("Before the range", "2024-01-31", "Food"),
+            ("First day", "2024-02-01", "Food"),
+            ("Another category", "2024-02-15", "Travel"),
+            ("Leap day", "2024-02-29", "Food"),
+            ("After the range", "2024-03-01", "Food"),
+        ):
+            result = self.run_tracker(
+                "add", description, "1.00", "--category", category, "--date", day
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        listing = self.run_tracker(
+            "list", "--category", "FOOD", "--from", "2024-02-01", "--to", "2024-02-29",
+            "--show-date",
+        )
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(
+            listing.stdout.splitlines(),
+            ["2024-02-01\t1.00\tfood\tFirst day", "2024-02-29\t1.00\tfood\tLeap day"],
+        )
+        single_bound = self.run_tracker("list", "--from", "2024-02-29")
+        self.assertEqual(single_bound.returncode, 0, single_bound.stderr)
+        self.assertEqual(
+            single_bound.stdout.splitlines(),
+            ["1.00\tfood\tLeap day", "1.00\tfood\tAfter the range"],
+        )
+
+    def test_rejects_invalid_dates_and_reversed_ranges(self):
+        for arguments, message in (
+            (("add", "Coffee", "1", "--category", "Food", "--date", "2025-02-29"), "YYYY-MM-DD"),
+            (("list", "--to", "20250201"), "YYYY-MM-DD"),
+            (("list", "--from", "2025-02-02", "--to", "2025-02-01"), "--from must be on or before --to"),
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.run_tracker(*arguments)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.data_file.exists())
+
+    def test_upgrades_an_existing_database_without_guessing_old_dates(self):
+        with closing(sqlite3.connect(self.data_file)) as connection, connection:
+            connection.execute(
+                """
+                CREATE TABLE expenses (
+                    id INTEGER PRIMARY KEY,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0)
+                )
+                """
+            )
+            connection.execute("INSERT INTO expenses VALUES (7, 'Old coffee', 'food', 150)")
+
+        original = self.data_file.read_bytes()
+        listing = self.run_tracker("list", "--show-date")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(listing.stdout.strip(), "Unknown\t1.50\tfood\tOld coffee")
+        monthly = self.run_tracker("summary", "--month", "2025-02")
+        self.assertEqual(monthly.returncode, 0, monthly.stderr)
+        self.assertEqual(monthly.stdout.strip(), "Total\t0.00")
+        self.assertEqual(self.data_file.read_bytes(), original)
+
+        for description in ("Fresh coffee", "Toast"):
+            result = self.run_tracker(
+                "add", description, "2.50", "--category", "Food", "--date", "2025-02-01"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+        with closing(sqlite3.connect(self.data_file)) as connection:
+            rows = connection.execute(
+                "SELECT id, description, spent_on FROM expenses ORDER BY id"
+            ).fetchall()
+        self.assertEqual(
+            rows,
+            [(7, "Old coffee", None), (8, "Fresh coffee", "2025-02-01"), (9, "Toast", "2025-02-01")],
+        )
+
+        monthly = self.run_tracker("summary", "--month", "2025-02")
+        all_time = self.run_tracker("summary")
+        self.assertEqual(monthly.returncode, 0, monthly.stderr)
+        self.assertEqual(all_time.returncode, 0, all_time.stderr)
+        self.assertEqual(monthly.stdout.splitlines(), ["food\t5.00", "Total\t5.00"])
+        self.assertEqual(all_time.stdout.splitlines(), ["food\t6.50", "Total\t6.50"])
+
+    def test_monthly_csv_matches_displayed_totals_and_preserves_existing_output(self):
+        for description, amount, category, day in (
+            ("January", "50.00", "Food", "2024-01-31"),
+            ("Coffee", "0.10", "Food", "2024-02-01"),
+            ("Toast", "0.20", "food", "2024-02-29"),
+            ("Bus fare", "2.50", "Travel", "2024-02-15"),
+            ("March", "50.00", "Travel", "2024-03-01"),
+        ):
+            result = self.run_tracker(
+                "add", description, amount, "--category", category, "--date", day
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        report_path = self.data_file.with_name("monthly report.csv")
+        arguments = ("summary", "--month", "2024-02", "--csv", str(report_path))
+        result = self.run_tracker(*arguments)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["food\t0.30", "travel\t2.50", "Total\t2.80"])
+        with report_path.open(encoding="utf-8", newline="") as report:
+            self.assertEqual(
+                list(csv.reader(report)),
+                [["category", "total"], ["food", "0.30"], ["travel", "2.50"], ["Total", "2.80"]],
+            )
+
+        original = report_path.read_bytes()
+        retry = self.run_tracker(*arguments)
+        self.assertEqual(retry.returncode, 1)
+        self.assertIn("Could not export the summary:", retry.stderr)
+        self.assertEqual(report_path.read_bytes(), original)
+
+    def test_empty_month_can_be_exported_without_creating_database(self):
+        report_path = self.data_file.with_name("empty month.csv")
+        result = self.run_tracker("summary", "--month", "2024-02", "--csv", str(report_path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "Total\t0.00")
+        with report_path.open(encoding="utf-8", newline="") as report:
+            self.assertEqual(list(csv.reader(report)), [["category", "total"], ["Total", "0.00"]])
+        self.assertFalse(self.data_file.exists())
+
+    def test_summary_rejects_invalid_months_and_requires_a_month_for_export(self):
+        report_path = self.data_file.with_name("report.csv")
+        for arguments, message in (
+            (("--month", "2024-2"), "YYYY-MM"),
+            (("--month", "2024-13"), "YYYY-MM"),
+            (("--csv", str(report_path)), "--csv requires --month"),
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.run_tracker("summary", *arguments)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(report_path.exists())
+                self.assertFalse(self.data_file.exists())
