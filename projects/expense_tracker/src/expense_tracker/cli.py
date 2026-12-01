@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import re
 import sqlite3
 import sys
 from calendar import monthrange
@@ -10,33 +9,19 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
+from .csv_import import ExpenseCSVError, read_expense_csv
 from .storage import (
     Expense,
+    ImportConflictError,
     add_expense,
+    import_expenses,
     read_budget_activity,
     read_budgets,
     read_expenses,
     remove_budget,
     set_budget,
 )
-
-
-def parse_amount(text: str) -> int:
-    """Convert a positive amount with up to two decimal places to cents."""
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2}", text):
-        raise argparse.ArgumentTypeError("use a positive amount with up to two decimal places")
-
-    whole, _, fraction = text.partition(".")
-    whole = whole.lstrip("0")
-    if len(whole) > 17:
-        raise argparse.ArgumentTypeError("amount is too large")
-
-    cents = int(whole or "0") * 100 + int(fraction.ljust(2, "0"))
-    if cents < 1:
-        raise argparse.ArgumentTypeError("amount must be greater than zero")
-    if cents > 2**63 - 1:
-        raise argparse.ArgumentTypeError("amount is too large")
-    return cents
+from .validation import parse_amount, parse_date
 
 
 def non_empty(text: str) -> str:
@@ -44,16 +29,6 @@ def non_empty(text: str) -> str:
     if not value:
         raise argparse.ArgumentTypeError("enter a non-empty value")
     return value
-
-
-def parse_date(text: str) -> date:
-    try:
-        parsed = date.fromisoformat(text)
-        if parsed.isoformat() == text:
-            return parsed
-    except ValueError:
-        pass
-    raise argparse.ArgumentTypeError("use a valid date in YYYY-MM-DD format")
 
 
 def parse_month(text: str) -> tuple[date, date]:
@@ -145,6 +120,35 @@ def print_budget_report(month: str, budgets: dict[str, int], expenses: list[Expe
         )
 
 
+def run_import_command(args: argparse.Namespace) -> int:
+    try:
+        rows, repeated = read_expense_csv(args.csv_file)
+    except ExpenseCSVError as error:
+        print(f"Invalid expense CSV:\n{error}", file=sys.stderr)
+        return 1
+    except UnicodeDecodeError as error:
+        print(f"Input file is not valid UTF-8: {error}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"Could not read the expense CSV: {error}", file=sys.stderr)
+        return 1
+
+    try:
+        added = import_expenses(
+            args.data_file, args.source.casefold(), rows, dry_run=args.dry_run
+        )
+    except ImportConflictError as error:
+        print(f"Import conflict: {error}", file=sys.stderr)
+        return 1
+
+    skipped = repeated + len(rows) - added
+    if args.dry_run:
+        print(f"Dry run: {added} to import, {skipped} to skip.")
+    else:
+        print(f"Import complete: {added} added, {skipped} skipped.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -181,6 +185,11 @@ def main(argv: list[str] | None = None) -> int:
     for command in (budget_set, budget_remove):
         command.add_argument("--category", type=non_empty, required=True)
 
+    importer = commands.add_parser("import", help="Import expenses from a CSV file")
+    importer.add_argument("csv_file", type=Path, metavar="CSV_FILE")
+    importer.add_argument("--source", type=non_empty, required=True, help="Stable name for the source")
+    importer.add_argument("--dry-run", action="store_true", help="Validate and preview without writing")
+
     args = parser.parse_args(argv)
 
     if args.command == "list" and args.start and args.end and args.start > args.end:
@@ -189,6 +198,8 @@ def main(argv: list[str] | None = None) -> int:
         summary.error("--csv requires --month")
 
     try:
+        if args.command == "import":
+            return run_import_command(args)
         if args.command == "budget":
             return run_budget_command(args)
         if args.command == "add":
