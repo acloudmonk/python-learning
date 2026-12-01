@@ -148,6 +148,8 @@ python exercises/05_files_and_exceptions/word_frequency.py sample.txt top_three.
 
 Use `--top N` with a positive integer to limit either report format to the first `N` words. The tool sorts by count from highest to lowest and breaks ties alphabetically before applying the limit. Omit the option to report every word.
 
+Both formats preserve accented words. A missing or invalid UTF-8 input file produces an error before any report is created. If writing fails after the tool creates a file, it attempts to remove its incomplete output so you can retry with the same filename.
+
 ## Project
 
 1. [Expense Tracker](projects/expense_tracker/README.md)
