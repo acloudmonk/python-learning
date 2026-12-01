@@ -50,6 +50,7 @@ coverage.xml
 *.py,cover
 .hypothesis/
 .pytest_cache/
+.ruff_cache/
 
 # Translations
 *.mo
@@ -103,12 +104,26 @@ celerybeat.pid
 
 # Environments
 .env
+.env.*
+!.env.example
 .venv
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
+
+# Local credentials and private key material
+.aws/
+credentials.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Desktop metadata
+.DS_Store
+Thumbs.db
 
 # Spyder project settings
 .spyderproject
