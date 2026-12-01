@@ -5,6 +5,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from sysconfig import get_path
 from tempfile import TemporaryDirectory
 
 
@@ -28,6 +29,28 @@ class ExpenseTrackerTests(unittest.TestCase):
             text=True,
             timeout=10,
         )
+
+    def test_installed_console_command_uses_the_default_database(self):
+        command_name = "expense-tracker.exe" if sys.platform == "win32" else "expense-tracker"
+        command = Path(get_path("scripts")) / command_name
+        self.assertTrue(command.is_file(), f"Installed command is missing: {command}")
+
+        for arguments, expected in (
+            (("add", "Coffee", "0.10", "--category", "Food"), "Added 0.10 to food."),
+            (("summary",), "food\t0.10\nTotal\t0.10"),
+        ):
+            with self.subTest(command=arguments[0]):
+                result = subprocess.run(
+                    [str(command), *arguments],
+                    cwd=self.data_file.parent,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+
+        self.assertTrue(self.data_file.with_name("expenses.sqlite3").is_file())
 
     def test_persists_expenses_and_totals_across_launches(self):
         for description, amount, category in (

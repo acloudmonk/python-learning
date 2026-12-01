@@ -21,10 +21,21 @@ Amounts use one currency per database. Enter a positive amount with up to two de
 
 The source in `src/expense_tracker/` keeps command-line input and output in `cli.py` and database operations in `storage.py`. The `Expense` dataclass defines each record. [argparse](https://docs.python.org/3/library/argparse.html) · [dataclasses](https://docs.python.org/3/library/dataclasses.html) · [sqlite3](https://docs.python.org/3/library/sqlite3.html)
 
+## Build a distribution
+
+From this project directory, with the virtual environment created above:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install build
+.\.venv\Scripts\python.exe -m build
+```
+
+`build` creates a source archive (`.tar.gz`), then builds the installable wheel (`.whl`) from that archive. Both files appear in `dist/`. To test the wheel yourself, install it in a fresh virtual environment with `python -m pip install` followed by the wheel's path. [PyPA packaging tutorial](https://packaging.python.org/en/latest/tutorials/packaging-projects/) · [Build documentation](https://build.pypa.io/en/stable/)
+
 ## Test
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The tests run the installed package in separate processes to verify persistence across launches.
+The tests run the installed `expense-tracker` command and the `python -m expense_tracker` entry point in separate processes. GitHub Actions builds and tests the wheel on Linux with Python 3.12 and 3.15 and on Windows with Python 3.12. [Python workflow](../../.github/workflows/python.yml)

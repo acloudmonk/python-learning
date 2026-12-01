@@ -56,7 +56,7 @@ Use the Python documentation for language and library behavior. Harvard's curren
 | 3 | Trace how the [word-frequency function](exercises/05_files_and_exceptions/word_frequency.py) uses `Counter` to group words and sort ties. Try predicting the output for mixed case, punctuation, and accented words. |
 | 4 | Use the same tool to read a UTF-8 text file and write CSV and JSON reports. Try a missing input file and compare the two report formats. |
 | 5-6 | Install the [expense tracker](projects/expense_tracker/README.md). Add, list, and summarize expenses. Close the terminal and open a new one in the same directory to check that the records persist. |
-| 7-8 | Follow the expense record from the CLI to its `dataclass` and SQLite storage. Run the project tests and inspect the [GitHub Actions workflow](.github/workflows/python.yml) to see how it checks pull requests. |
+| 7-8 | Follow the expense record from the CLI to its `dataclass` and SQLite storage. [Build the source distribution and wheel](projects/expense_tracker/README.md#build-a-distribution), then see how [GitHub Actions](.github/workflows/python.yml) installs and tests the wheel on pull requests. |
 
 Use descriptive `snake_case` filenames for standalone exercises and record their order in the index. Give each installable project a README, `pyproject.toml`, a `src/` package, and its own tests. [PEP 8](https://peps.python.org/pep-0008/) · [Exercism Python exercises](https://github.com/exercism/python/tree/main/exercises) · [PyPA sample project](https://github.com/pypa/sampleproject)
 
