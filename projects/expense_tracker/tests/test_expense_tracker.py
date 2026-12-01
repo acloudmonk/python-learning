@@ -1,3 +1,4 @@
+import csv
 import sqlite3
 import subprocess
 import sys
@@ -226,6 +227,9 @@ class ExpenseTrackerTests(unittest.TestCase):
         listing = self.run_tracker("list", "--show-date")
         self.assertEqual(listing.returncode, 0, listing.stderr)
         self.assertEqual(listing.stdout.strip(), "Unknown\t1.50\tfood\tOld coffee")
+        monthly = self.run_tracker("summary", "--month", "2025-02")
+        self.assertEqual(monthly.returncode, 0, monthly.stderr)
+        self.assertEqual(monthly.stdout.strip(), "Total\t0.00")
         self.assertEqual(self.data_file.read_bytes(), original)
 
         for description in ("Fresh coffee", "Toast"):
@@ -241,3 +245,63 @@ class ExpenseTrackerTests(unittest.TestCase):
             rows,
             [(7, "Old coffee", None), (8, "Fresh coffee", "2025-02-01"), (9, "Toast", "2025-02-01")],
         )
+
+        monthly = self.run_tracker("summary", "--month", "2025-02")
+        all_time = self.run_tracker("summary")
+        self.assertEqual(monthly.returncode, 0, monthly.stderr)
+        self.assertEqual(all_time.returncode, 0, all_time.stderr)
+        self.assertEqual(monthly.stdout.splitlines(), ["food\t5.00", "Total\t5.00"])
+        self.assertEqual(all_time.stdout.splitlines(), ["food\t6.50", "Total\t6.50"])
+
+    def test_monthly_csv_matches_displayed_totals_and_preserves_existing_output(self):
+        for description, amount, category, day in (
+            ("January", "50.00", "Food", "2024-01-31"),
+            ("Coffee", "0.10", "Food", "2024-02-01"),
+            ("Toast", "0.20", "food", "2024-02-29"),
+            ("Bus fare", "2.50", "Travel", "2024-02-15"),
+            ("March", "50.00", "Travel", "2024-03-01"),
+        ):
+            result = self.run_tracker(
+                "add", description, amount, "--category", category, "--date", day
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        report_path = self.data_file.with_name("monthly report.csv")
+        arguments = ("summary", "--month", "2024-02", "--csv", str(report_path))
+        result = self.run_tracker(*arguments)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["food\t0.30", "travel\t2.50", "Total\t2.80"])
+        with report_path.open(encoding="utf-8", newline="") as report:
+            self.assertEqual(
+                list(csv.reader(report)),
+                [["category", "total"], ["food", "0.30"], ["travel", "2.50"], ["Total", "2.80"]],
+            )
+
+        original = report_path.read_bytes()
+        retry = self.run_tracker(*arguments)
+        self.assertEqual(retry.returncode, 1)
+        self.assertIn("Could not export the summary:", retry.stderr)
+        self.assertEqual(report_path.read_bytes(), original)
+
+    def test_empty_month_can_be_exported_without_creating_database(self):
+        report_path = self.data_file.with_name("empty month.csv")
+        result = self.run_tracker("summary", "--month", "2024-02", "--csv", str(report_path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "Total\t0.00")
+        with report_path.open(encoding="utf-8", newline="") as report:
+            self.assertEqual(list(csv.reader(report)), [["category", "total"], ["Total", "0.00"]])
+        self.assertFalse(self.data_file.exists())
+
+    def test_summary_rejects_invalid_months_and_requires_a_month_for_export(self):
+        report_path = self.data_file.with_name("report.csv")
+        for arguments, message in (
+            (("--month", "2024-2"), "YYYY-MM"),
+            (("--month", "2024-13"), "YYYY-MM"),
+            (("--csv", str(report_path)), "--csv requires --month"),
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.run_tracker("summary", *arguments)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(report_path.exists())
+                self.assertFalse(self.data_file.exists())

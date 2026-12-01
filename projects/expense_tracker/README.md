@@ -24,6 +24,19 @@ Use `list --category NAME` to show only expenses from one category, in entry ord
 
 The source in `src/expense_tracker/` keeps command-line input and output in `cli.py` and database operations in `storage.py`. The `Expense` dataclass defines each record. [argparse](https://docs.python.org/3/library/argparse.html) · [dataclasses](https://docs.python.org/3/library/dataclasses.html) · [sqlite3](https://docs.python.org/3/library/sqlite3.html)
 
+## Monthly spending reports
+
+New expenses use today's local date unless you pass `--date YYYY-MM-DD`. The first `add` against an older database upgrades its schema and preserves the original records. Older expenses display `Unknown` with `list --show-date` and count toward the all-time summary. Date filters and monthly summaries include dated expenses only.
+
+```powershell
+.\.venv\Scripts\expense-tracker.exe add "Train fare" 15.20 --category Travel --date 2026-11-28
+.\.venv\Scripts\expense-tracker.exe list --category Travel --from 2026-11-01 --to 2026-11-30 --show-date
+.\.venv\Scripts\expense-tracker.exe summary --month 2026-11
+.\.venv\Scripts\expense-tracker.exe summary --month 2026-11 --csv "$env:TEMP/expenses-2026-11.csv"
+```
+
+Both date-range endpoints are inclusive. Either endpoint can be omitted. `--show-date` adds a date column to the listing. The monthly report shows category totals and the overall total, with `0.00` for a month with no dated expenses. CSV export requires a month and a new destination file. Keep expense exports outside the repository. [Python dates](https://docs.python.org/3/library/datetime.html#datetime.date.fromisoformat) · [Python CSV files](https://docs.python.org/3/library/csv.html)
+
 ## Build a distribution
 
 From this project directory, with the virtual environment created above:
