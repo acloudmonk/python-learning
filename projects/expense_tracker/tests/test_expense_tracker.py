@@ -305,3 +305,57 @@ class ExpenseTrackerTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertFalse(report_path.exists())
                 self.assertFalse(self.data_file.exists())
+
+    def test_budget_can_be_updated_and_removed_without_affecting_other_months(self):
+        for month, category, amount in (
+            ("2026-12", "Food", "80"),
+            ("2027-01", "Food", "100"),
+            ("2026-12", " FOOD ", "95.10"),
+            ("2026-12", "Travel", "10"),
+        ):
+            result = self.run_tracker(
+                "budget", "set", amount, "--month", month, "--category", category
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        listing = self.run_tracker("budget", "list", "--month", "2026-12")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(listing.stdout.splitlines(), ["food\t95.10", "travel\t10.00"])
+
+        removal = self.run_tracker("budget", "remove", "--month", "2026-12", "--category", "FOOD")
+        self.assertEqual(removal.returncode, 0, removal.stderr)
+        self.assertEqual(removal.stdout.strip(), "Removed the 2026-12 budget for food.")
+        december = self.run_tracker("budget", "list", "--month", "2026-12")
+        january = self.run_tracker("budget", "list", "--month", "2027-01")
+        self.assertEqual(december.returncode, 0, december.stderr)
+        self.assertEqual(january.returncode, 0, january.stderr)
+        self.assertEqual(december.stdout.strip(), "travel\t10.00")
+        self.assertEqual(january.stdout.strip(), "food\t100.00")
+
+    def test_budget_reads_and_missing_removals_do_not_create_a_database(self):
+        for arguments, expected in (
+            (("list", "--month", "2026-12"), "No budgets set for 2026-12."),
+            (
+                ("remove", "--month", "2026-12", "--category", "Food"),
+                "No budget set for food in 2026-12.",
+            ),
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.run_tracker("budget", *arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+                self.assertFalse(self.data_file.exists())
+
+    def test_rejects_invalid_budget_inputs_before_opening_database(self):
+        for amount, month, category, message in (
+            ("0", "2026-12", "Food", "greater than zero"),
+            ("10", "2026-13", "Food", "YYYY-MM"),
+            ("10", "2026-12", " ", "non-empty"),
+        ):
+            with self.subTest(amount=amount, month=month, category=category):
+                result = self.run_tracker(
+                    "budget", "set", amount, "--month", month, "--category", category
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.data_file.exists())

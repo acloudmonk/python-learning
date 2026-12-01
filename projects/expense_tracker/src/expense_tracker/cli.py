@@ -10,7 +10,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from .storage import Expense, add_expense, read_expenses
+from .storage import Expense, add_expense, read_budgets, read_expenses, remove_budget, set_budget
 
 
 def parse_amount(text: str) -> int:
@@ -78,6 +78,27 @@ def write_summary_csv(path: Path, rows: list[tuple[str, str]]) -> None:
         raise
 
 
+def run_budget_command(args: argparse.Namespace) -> int:
+    month = args.month[0].isoformat()[:7]
+    if args.budget_command == "list":
+        budgets = read_budgets(args.data_file, month)
+        if not budgets:
+            print(f"No budgets set for {month}.")
+        for category, cents in budgets.items():
+            print(f"{category}\t{format_amount(cents)}")
+        return 0
+
+    category = args.category.casefold()
+    if args.budget_command == "set":
+        set_budget(args.data_file, month, category, args.amount)
+        print(f"Set the {month} budget for {category} to {format_amount(args.amount)}.")
+    elif remove_budget(args.data_file, month, category):
+        print(f"Removed the {month} budget for {category}.")
+    else:
+        print(f"No budget set for {category} in {month}.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -101,6 +122,18 @@ def main(argv: list[str] | None = None) -> int:
     summary.set_defaults(category=None)
     summary.add_argument("--month", type=parse_month, metavar="YYYY-MM", help="Report on this month")
     summary.add_argument("--csv", type=Path, metavar="PATH", help="Export a monthly summary as CSV")
+
+    budget = commands.add_parser("budget", help="Manage monthly category budgets")
+    budget_commands = budget.add_subparsers(dest="budget_command", required=True)
+    budget_set = budget_commands.add_parser("set", help="Set or update a category budget")
+    budget_set.add_argument("amount", type=parse_amount)
+    budget_list = budget_commands.add_parser("list", help="Show the budgets for a month")
+    budget_remove = budget_commands.add_parser("remove", help="Remove a category budget")
+    for command in (budget_set, budget_list, budget_remove):
+        command.add_argument("--month", type=parse_month, metavar="YYYY-MM", required=True)
+    for command in (budget_set, budget_remove):
+        command.add_argument("--category", type=non_empty, required=True)
+
     args = parser.parse_args(argv)
 
     if args.command == "list" and args.start and args.end and args.start > args.end:
@@ -109,6 +142,8 @@ def main(argv: list[str] | None = None) -> int:
         summary.error("--csv requires --month")
 
     try:
+        if args.command == "budget":
+            return run_budget_command(args)
         if args.command == "add":
             expense = Expense(
                 args.description, args.category.casefold(), args.amount, args.date or date.today()
