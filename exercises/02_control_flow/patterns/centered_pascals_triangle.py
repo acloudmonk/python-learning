@@ -7,7 +7,7 @@
 rows = 5  # We can change the number of rows as needed
 for i in range(rows):
     # Print spaces
-    for j in range(rows - i):
+    for j in range(rows - i - 1):
         print(" ", end="")
     # Print coefficients
     coeff = 1

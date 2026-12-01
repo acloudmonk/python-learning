@@ -5,7 +5,7 @@
 #     *
 # ******
 
-rows = 5  # We can change the number of rows as needed
+rows = 6  # Use the same length for the horizontal borders.
 # Print the top row
 print("*" * rows)
 # Print the middle rows

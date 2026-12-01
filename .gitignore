@@ -121,6 +121,10 @@ credentials.json
 *.p12
 *.pfx
 
+# Local expense tracker data and SQLite sidecar files
+expenses.sqlite3
+expenses.sqlite3-*
+
 # Desktop metadata
 .DS_Store
 Thumbs.db
