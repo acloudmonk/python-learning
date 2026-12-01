@@ -143,7 +143,10 @@ Start with the `word_frequencies()` function, then run the script from the repos
 ```powershell
 python exercises/05_files_and_exceptions/word_frequency.py sample.txt report.csv
 python exercises/05_files_and_exceptions/word_frequency.py sample.txt report.json
+python exercises/05_files_and_exceptions/word_frequency.py sample.txt top_three.csv --top 3
 ```
+
+Use `--top N` with a positive integer to limit either report format to the first `N` words. The tool sorts by count from highest to lowest and breaks ties alphabetically before applying the limit. Omit the option to report every word.
 
 ## Project
 
