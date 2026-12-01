@@ -4,6 +4,7 @@ import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 from sysconfig import get_path
 from tempfile import TemporaryDirectory
@@ -152,3 +153,91 @@ class ExpenseTrackerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Could not use the expense database:", result.stderr)
         self.assertEqual(self.data_file.read_text(encoding="utf-8"), "not a database")
+
+    def test_add_defaults_to_the_local_date(self):
+        before = date.today().isoformat()
+        result = self.run_tracker("add", "Coffee", "2.50", "--category", "Food")
+        after = date.today().isoformat()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        listing = self.run_tracker("list", "--show-date")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertIn(
+            listing.stdout.strip(),
+            {f"{day}\t2.50\tfood\tCoffee" for day in (before, after)},
+        )
+
+    def test_date_range_includes_both_bounds_and_combines_with_category(self):
+        for description, day, category in (
+            ("Before the range", "2024-01-31", "Food"),
+            ("First day", "2024-02-01", "Food"),
+            ("Another category", "2024-02-15", "Travel"),
+            ("Leap day", "2024-02-29", "Food"),
+            ("After the range", "2024-03-01", "Food"),
+        ):
+            result = self.run_tracker(
+                "add", description, "1.00", "--category", category, "--date", day
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        listing = self.run_tracker(
+            "list", "--category", "FOOD", "--from", "2024-02-01", "--to", "2024-02-29",
+            "--show-date",
+        )
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(
+            listing.stdout.splitlines(),
+            ["2024-02-01\t1.00\tfood\tFirst day", "2024-02-29\t1.00\tfood\tLeap day"],
+        )
+        single_bound = self.run_tracker("list", "--from", "2024-02-29")
+        self.assertEqual(single_bound.returncode, 0, single_bound.stderr)
+        self.assertEqual(
+            single_bound.stdout.splitlines(),
+            ["1.00\tfood\tLeap day", "1.00\tfood\tAfter the range"],
+        )
+
+    def test_rejects_invalid_dates_and_reversed_ranges(self):
+        for arguments, message in (
+            (("add", "Coffee", "1", "--category", "Food", "--date", "2025-02-29"), "YYYY-MM-DD"),
+            (("list", "--to", "20250201"), "YYYY-MM-DD"),
+            (("list", "--from", "2025-02-02", "--to", "2025-02-01"), "--from must be on or before --to"),
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.run_tracker(*arguments)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.data_file.exists())
+
+    def test_upgrades_an_existing_database_without_guessing_old_dates(self):
+        with closing(sqlite3.connect(self.data_file)) as connection, connection:
+            connection.execute(
+                """
+                CREATE TABLE expenses (
+                    id INTEGER PRIMARY KEY,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0)
+                )
+                """
+            )
+            connection.execute("INSERT INTO expenses VALUES (7, 'Old coffee', 'food', 150)")
+
+        original = self.data_file.read_bytes()
+        listing = self.run_tracker("list", "--show-date")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(listing.stdout.strip(), "Unknown\t1.50\tfood\tOld coffee")
+        self.assertEqual(self.data_file.read_bytes(), original)
+
+        for description in ("Fresh coffee", "Toast"):
+            result = self.run_tracker(
+                "add", description, "2.50", "--category", "Food", "--date", "2025-02-01"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+        with closing(sqlite3.connect(self.data_file)) as connection:
+            rows = connection.execute(
+                "SELECT id, description, spent_on FROM expenses ORDER BY id"
+            ).fetchall()
+        self.assertEqual(
+            rows,
+            [(7, "Old coffee", None), (8, "Fresh coffee", "2025-02-01"), (9, "Toast", "2025-02-01")],
+        )

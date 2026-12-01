@@ -5,6 +5,7 @@ import re
 import sqlite3
 import sys
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 from .storage import Expense, add_expense, read_expenses
@@ -35,6 +36,16 @@ def non_empty(text: str) -> str:
     return value
 
 
+def parse_date(text: str) -> date:
+    try:
+        parsed = date.fromisoformat(text)
+        if parsed.isoformat() == text:
+            return parsed
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("use a valid date in YYYY-MM-DD format")
+
+
 def format_amount(cents: int) -> str:
     whole, fraction = divmod(cents, 100)
     return f"{whole}.{fraction:02d}"
@@ -53,19 +64,28 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("description", type=non_empty)
     add.add_argument("amount", type=parse_amount)
     add.add_argument("--category", type=non_empty, required=True)
+    add.add_argument("--date", type=parse_date, metavar="YYYY-MM-DD", help="Expense date (default: today)")
     listing = commands.add_parser("list", help="Show expenses in entry order")
     listing.add_argument("--category", type=non_empty, help="Show only this category")
+    listing.add_argument("--from", dest="start", type=parse_date, metavar="YYYY-MM-DD", help="Earliest date")
+    listing.add_argument("--to", dest="end", type=parse_date, metavar="YYYY-MM-DD", help="Latest date")
+    listing.add_argument("--show-date", action="store_true", help="Include a date column")
     summary = commands.add_parser("summary", help="Show totals by category")
-    summary.set_defaults(category=None)
+    summary.set_defaults(category=None, start=None, end=None)
     args = parser.parse_args(argv)
+
+    if args.command == "list" and args.start and args.end and args.start > args.end:
+        listing.error("--from must be on or before --to")
 
     try:
         if args.command == "add":
-            expense = Expense(args.description, args.category.casefold(), args.amount)
+            expense = Expense(
+                args.description, args.category.casefold(), args.amount, args.date or date.today()
+            )
             add_expense(args.data_file, expense)
         else:
             category = args.category.casefold() if args.category is not None else None
-            expenses = read_expenses(args.data_file, category=category)
+            expenses = read_expenses(args.data_file, category=category, start=args.start, end=args.end)
     except (OSError, sqlite3.Error) as error:
         print(f"Could not use the expense database: {error}", file=sys.stderr)
         return 1
@@ -73,13 +93,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "add":
         print(f"Added {format_amount(expense.amount_cents)} to {expense.category}.")
     elif not expenses:
-        if category is None:
+        if args.start or args.end:
+            print("No expenses found for the selected dates.")
+        elif category is None:
             print("No expenses yet.")
         else:
             print(f"No expenses found in category: {args.category}.")
     elif args.command == "list":
         for item in expenses:
-            print(f"{format_amount(item.amount_cents)}\t{item.category}\t{item.description}")
+            row = f"{format_amount(item.amount_cents)}\t{item.category}\t{item.description}"
+            if args.show_date:
+                spent_on = item.spent_on.isoformat() if item.spent_on is not None else "Unknown"
+                row = f"{spent_on}\t{row}"
+            print(row)
     else:
         totals: Counter[str] = Counter()
         for item in expenses:
