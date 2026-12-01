@@ -20,6 +20,29 @@ def word_frequencies(text: str) -> list[tuple[str, int]]:
     return sorted(Counter(words).items(), key=lambda item: (-item[1], item[0]))
 
 
+def write_report(path: Path, counts: list[tuple[str, int]], extension: str) -> None:
+    report = path.open("x", encoding="utf-8", newline="")
+    try:
+        with report:
+            if extension == ".csv":
+                writer = csv.writer(report)
+                writer.writerow(("word", "count"))
+                writer.writerows(counts)
+            else:
+                rows = [{"word": word, "count": count} for word, count in counts]
+                json.dump(rows, report, ensure_ascii=False, indent=2)
+                report.write("\n")
+    except (OSError, UnicodeError, csv.Error, KeyboardInterrupt) as error:
+        # Opening in exclusive mode succeeded, so this run created the file.
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as cleanup_error:
+            raise OSError(
+                f"{error}. Could not remove the incomplete report: {cleanup_error}"
+            ) from error
+        raise
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="UTF-8 text file to read")
@@ -35,17 +58,18 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("the report filename must end in .csv or .json")
 
     try:
-        counts = word_frequencies(args.source.read_text(encoding="utf-8"))[:args.top]
-        with args.report.open("x", encoding="utf-8", newline="") as report:
-            if extension == ".csv":
-                writer = csv.writer(report)
-                writer.writerow(("word", "count"))
-                writer.writerows(counts)
-            else:
-                rows = [{"word": word, "count": count} for word, count in counts]
-                json.dump(rows, report, ensure_ascii=False, indent=2)
-                report.write("\n")
-    except (OSError, UnicodeError) as error:
+        text = args.source.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        print(f"Input file is not valid UTF-8: {args.source}: {error}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"Could not read the input file: {error}", file=sys.stderr)
+        return 1
+
+    counts = word_frequencies(text)[:args.top]
+    try:
+        write_report(args.report, counts, extension)
+    except (OSError, UnicodeError, csv.Error) as error:
         print(f"Could not create the report: {error}", file=sys.stderr)
         return 1
 
