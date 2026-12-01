@@ -68,6 +68,8 @@ The [monthly reporting milestone](projects/expense_tracker/README.md#monthly-spe
 
 The [monthly budgets milestone](projects/expense_tracker/README.md#monthly-budgets) adds a composite SQLite key, budget updates, and a report that compares planned and actual spending by category.
 
+The [CSV import milestone](projects/expense_tracker/README.md#import-expenses-from-csv) adds input validation, a read-only preview, and transaction IDs so a file can be imported again without duplicating expenses.
+
 ## GitHub workflow
 
 1. Start a focused feature branch from current `main` for each change.

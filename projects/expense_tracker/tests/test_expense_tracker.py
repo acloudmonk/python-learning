@@ -32,6 +32,14 @@ class ExpenseTrackerTests(unittest.TestCase):
             timeout=10,
         )
 
+    def write_import(self, transactions: str) -> Path:
+        path = self.data_file.with_name("import.csv")
+        path.write_text(
+            "transaction_id,date,description,category,amount\n" + transactions,
+            encoding="utf-8",
+        )
+        return path
+
     def test_installed_console_command_uses_the_default_database(self):
         command_name = "expense-tracker.exe" if sys.platform == "win32" else "expense-tracker"
         command = Path(get_path("scripts")) / command_name
@@ -411,3 +419,160 @@ class ExpenseTrackerTests(unittest.TestCase):
                 "travel\t30.00\t0.00\t30.00\tWithin budget",
             ],
         )
+
+    def test_import_previews_retries_and_updates_monthly_reports(self):
+        path = self.write_import(
+            "01,2024-02-01,Coffee,Food,0.10\n"
+            "02,2024-02-01,Coffee,Food,0.10\n"
+            "01,2024-02-01,Coffee,food,.1\n"
+            "03,2024-02-29,Bus fare,Travel,2.50\n"
+            "04,2024-01-31,Dinner,Food,10.00\n"
+        )
+        arguments = ("import", str(path), "--source", "Sample statement")
+
+        fresh_preview = self.run_tracker(*arguments, "--dry-run")
+        self.assertEqual(fresh_preview.returncode, 0, fresh_preview.stderr)
+        self.assertEqual(fresh_preview.stdout.strip(), "Dry run: 4 to import, 1 to skip.")
+        self.assertFalse(self.data_file.exists())
+
+        budget = self.run_tracker("budget", "set", "0.19", "--month", "2024-02", "--category", "Food")
+        self.assertEqual(budget.returncode, 0, budget.stderr)
+        original = self.data_file.read_bytes()
+        existing_preview = self.run_tracker(*arguments, "--dry-run")
+        self.assertEqual(existing_preview.returncode, 0, existing_preview.stderr)
+        self.assertEqual(existing_preview.stdout, fresh_preview.stdout)
+        self.assertEqual(self.data_file.read_bytes(), original)
+
+        applied = self.run_tracker(*arguments)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertEqual(applied.stdout.strip(), "Import complete: 4 added, 1 skipped.")
+
+        renamed = path.with_name("statement copy.csv")
+        path.rename(renamed)
+        retry = self.run_tracker("import", str(renamed), "--source", " SAMPLE STATEMENT ")
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(retry.stdout.strip(), "Import complete: 0 added, 5 skipped.")
+
+        summary = self.run_tracker("summary", "--month", "2024-02")
+        self.assertEqual(summary.returncode, 0, summary.stderr)
+        self.assertEqual(summary.stdout.splitlines(), ["food\t0.20", "travel\t2.50", "Total\t2.70"])
+        report = self.run_tracker("budget", "report", "--month", "2024-02")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertEqual(
+            report.stdout.splitlines()[1:],
+            ["food\t0.19\t0.20\t-0.01\tOver budget", "travel\t-\t2.50\t-\tUnbudgeted"],
+        )
+
+        other = self.run_tracker("import", str(renamed), "--source", "Another sample")
+        self.assertEqual(other.returncode, 0, other.stderr)
+        self.assertEqual(other.stdout.strip(), "Import complete: 4 added, 1 skipped.")
+
+    def test_invalid_import_does_not_create_a_database(self):
+        path = self.write_import(
+            "1,2024-02-01,Coffee,Food,0.10\n"
+            "2,2024-02-30,Dinner,Food,10.00\n"
+        )
+        for options in ((), ("--dry-run",)):
+            with self.subTest(options=options):
+                result = self.run_tracker("import", str(path), "--source", "Sample", *options)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Line 3: use a valid date", result.stderr)
+                self.assertFalse(self.data_file.exists())
+
+        path.write_bytes(b"\xff")
+        result = self.run_tracker("import", str(path), "--source", "Sample")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Input file is not valid UTF-8", result.stderr)
+        self.assertFalse(self.data_file.exists())
+
+    def test_conflicting_import_leaves_existing_database_unchanged(self):
+        path = self.write_import("existing,2024-02-01,Coffee,Food,0.10\n")
+        arguments = ("import", str(path), "--source", "Sample")
+        applied = self.run_tracker(*arguments)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        original = self.data_file.read_bytes()
+        self.write_import(
+            "new,2024-02-02,Toast,Food,0.20\n"
+            "existing,2024-02-01,Coffee,Food,0.15\n"
+        )
+
+        for options in (("--dry-run",), ()):
+            with self.subTest(options=options):
+                result = self.run_tracker(*arguments, *options)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Line 3: transaction ID 'existing'", result.stderr)
+                self.assertIn("different details", result.stderr)
+                self.assertEqual(self.data_file.read_bytes(), original)
+
+    def test_write_failure_rolls_back_entire_import_and_legacy_upgrade(self):
+        with closing(sqlite3.connect(self.data_file)) as connection, connection:
+            connection.execute(
+                """
+                CREATE TABLE expenses (
+                    id INTEGER PRIMARY KEY,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0)
+                )
+                """
+            )
+            connection.execute("INSERT INTO expenses VALUES (7, 'Legacy expense', 'food', 150)")
+            connection.execute(
+                """
+                CREATE TRIGGER reject_sample BEFORE INSERT ON expenses
+                WHEN NEW.description = 'Rejected expense'
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated storage failure');
+                END
+                """
+            )
+
+        path = self.write_import(
+            "1,2024-02-01,First expense,Food,0.10\n"
+            "2,2024-02-01,Rejected expense,Food,0.20\n"
+        )
+        arguments = ("import", str(path), "--source", "Sample")
+        result = self.run_tracker(*arguments)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("simulated storage failure", result.stderr)
+
+        with closing(sqlite3.connect(self.data_file)) as connection, connection:
+            self.assertEqual(
+                connection.execute("SELECT * FROM expenses").fetchall(),
+                [(7, "Legacy expense", "food", 150)],
+            )
+            self.assertIsNone(connection.execute(
+                "SELECT name FROM sqlite_schema WHERE name = 'expense_imports'"
+            ).fetchone())
+            connection.execute("DROP TRIGGER reject_sample")
+
+        retry = self.run_tracker(*arguments)
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(retry.stdout.strip(), "Import complete: 2 added, 0 skipped.")
+        listing = self.run_tracker("list", "--show-date")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(
+            listing.stdout.splitlines(),
+            [
+                "Unknown\t1.50\tfood\tLegacy expense",
+                "2024-02-01\t0.10\tfood\tFirst expense",
+                "2024-02-01\t0.20\tfood\tRejected expense",
+            ],
+        )
+
+    def test_concurrent_imports_store_each_id_once(self):
+        path = self.write_import("1,2024-02-01,Coffee,Food,0.10\n")
+        arguments = ("import", str(path), "--source", "Sample")
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            pending = [executor.submit(self.run_tracker, *arguments) for _ in range(2)]
+            results = [call.result() for call in pending]
+
+        for result in results:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertCountEqual(
+            [result.stdout.strip() for result in results],
+            ["Import complete: 1 added, 0 skipped.", "Import complete: 0 added, 1 skipped."],
+        )
+        listing = self.run_tracker("list")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(listing.stdout.splitlines(), ["0.10\tfood\tCoffee"])

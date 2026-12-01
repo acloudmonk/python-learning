@@ -50,6 +50,27 @@ Set a positive budget for each month and category you want to track. Setting the
 
 The report compares dated expenses with the budgets for the selected month. A negative remaining amount means the category is over budget. Budgeted categories with zero spending still appear, and spending without a budget is labeled `Unbudgeted`. Older undated expenses still count in the all-time summary. The SQLite `(month, category)` key keeps budget limits separate, and an upsert updates an existing limit. [SQLite UPSERT](https://sqlite.org/lang_upsert.html)
 
+## Import expenses from CSV
+
+Use a UTF-8 file with the following header and column order. The rows below are sample data.
+
+```csv
+transaction_id,date,description,category,amount
+sample-001,2026-11-03,"Café, lunch",Food,12.50
+sample-002,2026-11-04,Train fare,Travel,15.20
+```
+
+Each row needs a transaction ID, a date in `YYYY-MM-DD` format, a description, a category, and a positive amount with up to two decimal places. Keep real statements outside the repository. Use the same `--source` name for files whose transaction IDs come from the same account or feed.
+
+```powershell
+.\.venv\Scripts\expense-tracker.exe import "$env:TEMP/sample-expenses.csv" --source "My sample" --dry-run
+.\.venv\Scripts\expense-tracker.exe import "$env:TEMP/sample-expenses.csv" --source "My sample"
+.\.venv\Scripts\expense-tracker.exe summary --month 2026-11
+.\.venv\Scripts\expense-tracker.exe budget report --month 2026-11
+```
+
+The dry run reports how many rows would be imported or skipped without writing to SQLite. The importer trims surrounding whitespace, treats source and category names without regard to capitalization, and treats transaction IDs as case-sensitive. An identical transaction under the same source and ID is skipped, including on re-import. The same ID with different details is reported as a conflict. Errors identify the affected CSV lines, and a failed import rolls back the whole batch. [Python CSV files](https://docs.python.org/3/library/csv.html) · [SQLite transactions](https://sqlite.org/lang_transaction.html)
+
 ## Build a distribution
 
 From this project directory, with the virtual environment created above:
