@@ -232,6 +232,16 @@ class ExpenseTrackerTests(unittest.TestCase):
         self.assertEqual(monthly.stdout.strip(), "Total\t0.00")
         self.assertEqual(self.data_file.read_bytes(), original)
 
+        budget = self.run_tracker("budget", "set", "4.00", "--month", "2025-02", "--category", "Food")
+        self.assertEqual(budget.returncode, 0, budget.stderr)
+        with closing(sqlite3.connect(self.data_file)) as connection:
+            columns = [column[1] for column in connection.execute("PRAGMA table_info(expenses)")]
+        self.assertNotIn("spent_on", columns)
+
+        report = self.run_tracker("budget", "report", "--month", "2025-02")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertEqual(report.stdout.splitlines()[1:], ["food\t4.00\t0.00\t4.00\tWithin budget"])
+
         for description in ("Fresh coffee", "Toast"):
             result = self.run_tracker(
                 "add", description, "2.50", "--category", "Food", "--date", "2025-02-01"
@@ -252,6 +262,9 @@ class ExpenseTrackerTests(unittest.TestCase):
         self.assertEqual(all_time.returncode, 0, all_time.stderr)
         self.assertEqual(monthly.stdout.splitlines(), ["food\t5.00", "Total\t5.00"])
         self.assertEqual(all_time.stdout.splitlines(), ["food\t6.50", "Total\t6.50"])
+        report = self.run_tracker("budget", "report", "--month", "2025-02")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertEqual(report.stdout.splitlines()[1:], ["food\t4.00\t5.00\t-1.00\tOver budget"])
 
     def test_monthly_csv_matches_displayed_totals_and_preserves_existing_output(self):
         for description, amount, category, day in (
@@ -305,3 +318,96 @@ class ExpenseTrackerTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertFalse(report_path.exists())
                 self.assertFalse(self.data_file.exists())
+
+    def test_budget_can_be_updated_and_removed_without_affecting_other_months(self):
+        for month, category, amount in (
+            ("2026-12", "Food", "80"),
+            ("2027-01", "Food", "100"),
+            ("2026-12", " FOOD ", "95.10"),
+            ("2026-12", "Travel", "10"),
+        ):
+            result = self.run_tracker(
+                "budget", "set", amount, "--month", month, "--category", category
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        listing = self.run_tracker("budget", "list", "--month", "2026-12")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(listing.stdout.splitlines(), ["food\t95.10", "travel\t10.00"])
+
+        removal = self.run_tracker("budget", "remove", "--month", "2026-12", "--category", "FOOD")
+        self.assertEqual(removal.returncode, 0, removal.stderr)
+        self.assertEqual(removal.stdout.strip(), "Removed the 2026-12 budget for food.")
+        december = self.run_tracker("budget", "list", "--month", "2026-12")
+        january = self.run_tracker("budget", "list", "--month", "2027-01")
+        self.assertEqual(december.returncode, 0, december.stderr)
+        self.assertEqual(january.returncode, 0, january.stderr)
+        self.assertEqual(december.stdout.strip(), "travel\t10.00")
+        self.assertEqual(january.stdout.strip(), "food\t100.00")
+
+    def test_budget_reads_and_missing_removals_do_not_create_a_database(self):
+        for arguments, expected in (
+            (("list", "--month", "2026-12"), "No budgets set for 2026-12."),
+            (("report", "--month", "2026-12"), "No budgets or expenses for 2026-12."),
+            (
+                ("remove", "--month", "2026-12", "--category", "Food"),
+                "No budget set for food in 2026-12.",
+            ),
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.run_tracker("budget", *arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+                self.assertFalse(self.data_file.exists())
+
+    def test_rejects_invalid_budget_inputs_before_opening_database(self):
+        for amount, month, category, message in (
+            ("0", "2026-12", "Food", "greater than zero"),
+            ("10", "2026-13", "Food", "YYYY-MM"),
+            ("10", "2026-12", " ", "non-empty"),
+        ):
+            with self.subTest(amount=amount, month=month, category=category):
+                result = self.run_tracker(
+                    "budget", "set", amount, "--month", month, "--category", category
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.data_file.exists())
+
+    def test_budget_report_compares_one_month_and_keeps_totals_exact(self):
+        for month, category, amount in (
+            ("2026-12", "Food", "0.29"),
+            ("2026-12", "Home", "1.50"),
+            ("2026-12", "Travel", "30"),
+            ("2027-01", "Gifts", "25"),
+        ):
+            result = self.run_tracker(
+                "budget", "set", amount, "--month", month, "--category", category
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        for day, category, amount in (
+            ("2026-11-30", "Food", "100"),
+            ("2026-12-01", "Food", "0.10"),
+            ("2026-12-31", "Food", "0.20"),
+            ("2026-12-15", "Home", "1.50"),
+            ("2026-12-15", "Books", "2.00"),
+            ("2027-01-01", "Food", "100"),
+        ):
+            result = self.run_tracker(
+                "add", "Sample expense", amount, "--category", category, "--date", day,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        report = self.run_tracker("budget", "report", "--month", "2026-12")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        self.assertEqual(
+            report.stdout.splitlines(),
+            [
+                "Category\tBudget\tSpent\tRemaining\tStatus",
+                "books\t-\t2.00\t-\tUnbudgeted",
+                "food\t0.29\t0.30\t-0.01\tOver budget",
+                "home\t1.50\t1.50\t0.00\tAt budget",
+                "travel\t30.00\t0.00\t30.00\tWithin budget",
+            ],
+        )

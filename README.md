@@ -66,6 +66,8 @@ Practice SQL filters with the expense tracker's `list --category` command. Follo
 
 The [monthly reporting milestone](projects/expense_tracker/README.md#monthly-spending-reports) adds a database migration, inclusive date filters, and CSV export. Compare the CLI and CSV totals and trace how older undated expenses stay visible in the all-time report.
 
+The [monthly budgets milestone](projects/expense_tracker/README.md#monthly-budgets) adds a composite SQLite key, budget updates, and a report that compares planned and actual spending by category.
+
 ## GitHub workflow
 
 1. Start a focused feature branch from current `main` for each change.
