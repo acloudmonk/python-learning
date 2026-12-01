@@ -37,6 +37,19 @@ New expenses use today's local date unless you pass `--date YYYY-MM-DD`. The fir
 
 Both date-range endpoints are inclusive. Either endpoint can be omitted. `--show-date` adds a date column to the listing. The monthly report shows category totals and the overall total, with `0.00` for a month with no dated expenses. CSV export requires a month and a new destination file. Keep expense exports outside the repository. [Python dates](https://docs.python.org/3/library/datetime.html#datetime.date.fromisoformat) · [Python CSV files](https://docs.python.org/3/library/csv.html)
 
+## Monthly budgets
+
+Set a positive budget for each month and category you want to track. Setting the same month and category again updates that limit. Removing it clears the limit for that month.
+
+```powershell
+.\.venv\Scripts\expense-tracker.exe budget set 250.00 --month 2026-11 --category Food
+.\.venv\Scripts\expense-tracker.exe budget list --month 2026-11
+.\.venv\Scripts\expense-tracker.exe budget report --month 2026-11
+.\.venv\Scripts\expense-tracker.exe budget remove --month 2026-11 --category Food
+```
+
+The report compares dated expenses with the budgets for the selected month. A negative remaining amount means the category is over budget. Budgeted categories with zero spending still appear, and spending without a budget is labeled `Unbudgeted`. Older undated expenses still count in the all-time summary. The SQLite `(month, category)` key keeps budget limits separate, and an upsert updates an existing limit. [SQLite UPSERT](https://sqlite.org/lang_upsert.html)
+
 ## Build a distribution
 
 From this project directory, with the virtual environment created above:

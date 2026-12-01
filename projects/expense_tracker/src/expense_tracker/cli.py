@@ -10,7 +10,15 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from .storage import Expense, add_expense, read_budgets, read_expenses, remove_budget, set_budget
+from .storage import (
+    Expense,
+    add_expense,
+    read_budget_activity,
+    read_budgets,
+    read_expenses,
+    remove_budget,
+    set_budget,
+)
 
 
 def parse_amount(text: str) -> int:
@@ -57,8 +65,9 @@ def parse_month(text: str) -> tuple[date, date]:
 
 
 def format_amount(cents: int) -> str:
-    whole, fraction = divmod(cents, 100)
-    return f"{whole}.{fraction:02d}"
+    sign = "-" if cents < 0 else ""
+    whole, fraction = divmod(abs(cents), 100)
+    return f"{sign}{whole}.{fraction:02d}"
 
 
 def write_summary_csv(path: Path, rows: list[tuple[str, str]]) -> None:
@@ -79,7 +88,13 @@ def write_summary_csv(path: Path, rows: list[tuple[str, str]]) -> None:
 
 
 def run_budget_command(args: argparse.Namespace) -> int:
-    month = args.month[0].isoformat()[:7]
+    start, end = args.month
+    month = start.isoformat()[:7]
+    if args.budget_command == "report":
+        budgets, expenses = read_budget_activity(args.data_file, month, start=start, end=end)
+        print_budget_report(month, budgets, expenses)
+        return 0
+
     if args.budget_command == "list":
         budgets = read_budgets(args.data_file, month)
         if not budgets:
@@ -97,6 +112,37 @@ def run_budget_command(args: argparse.Namespace) -> int:
     else:
         print(f"No budget set for {category} in {month}.")
     return 0
+
+
+def print_budget_report(month: str, budgets: dict[str, int], expenses: list[Expense]) -> None:
+    spent: Counter[str] = Counter()
+    for expense in expenses:
+        spent[expense.category] += expense.amount_cents
+
+    categories = sorted(budgets.keys() | spent.keys())
+    if not categories:
+        print(f"No budgets or expenses for {month}.")
+        return
+
+    print("Category\tBudget\tSpent\tRemaining\tStatus")
+    for category in categories:
+        budget = budgets.get(category)
+        amount_spent = spent[category]
+        if budget is None:
+            print(f"{category}\t-\t{format_amount(amount_spent)}\t-\tUnbudgeted")
+            continue
+
+        remaining = budget - amount_spent
+        if remaining < 0:
+            status = "Over budget"
+        elif remaining == 0:
+            status = "At budget"
+        else:
+            status = "Within budget"
+        print(
+            f"{category}\t{format_amount(budget)}\t{format_amount(amount_spent)}"
+            f"\t{format_amount(remaining)}\t{status}"
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -129,7 +175,8 @@ def main(argv: list[str] | None = None) -> int:
     budget_set.add_argument("amount", type=parse_amount)
     budget_list = budget_commands.add_parser("list", help="Show the budgets for a month")
     budget_remove = budget_commands.add_parser("remove", help="Remove a category budget")
-    for command in (budget_set, budget_list, budget_remove):
+    budget_report = budget_commands.add_parser("report", help="Compare budgets with spending")
+    for command in (budget_set, budget_list, budget_remove, budget_report):
         command.add_argument("--month", type=parse_month, metavar="YYYY-MM", required=True)
     for command in (budget_set, budget_remove):
         command.add_argument("--category", type=non_empty, required=True)
