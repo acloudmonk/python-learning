@@ -124,6 +124,9 @@ credentials.json
 # Local expense tracker data and SQLite sidecar files
 expenses.sqlite3
 expenses.sqlite3-*
+expenses-*.sqlite3
+expenses-*.sqlite3-*
+.expense-tracker-copy-*/
 
 # Desktop metadata
 .DS_Store
