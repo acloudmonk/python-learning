@@ -103,7 +103,7 @@ def _insert_expense(connection: sqlite3.Connection, expense: Expense) -> int:
     return result.lastrowid
 
 
-def _existing_database_uri(path: Path, *, mode: str) -> str | None:
+def existing_database_uri(path: Path, *, mode: str) -> str | None:
     try:
         path.stat()
     except FileNotFoundError:
@@ -125,7 +125,7 @@ def read_expenses(
     end: date | None = None,
     include_voided: bool = False,
 ) -> list[Expense]:
-    uri = _existing_database_uri(path, mode="ro")
+    uri = existing_database_uri(path, mode="ro")
     if uri is None:
         return []
 
@@ -190,7 +190,7 @@ def _has_table(connection: sqlite3.Connection, table: str) -> bool:
 
 
 def read_expense_details(path: Path, expense_id: int) -> ExpenseDetails | None:
-    uri = _existing_database_uri(path, mode="ro")
+    uri = existing_database_uri(path, mode="ro")
     if uri is None:
         return None
 
@@ -219,7 +219,7 @@ def read_expense_details(path: Path, expense_id: int) -> ExpenseDetails | None:
 
 @contextmanager
 def _change_expense(path: Path, expense_id: int) -> Iterator[tuple[sqlite3.Connection, Expense]]:
-    uri = _existing_database_uri(path, mode="rw")
+    uri = existing_database_uri(path, mode="rw")
     if uri is None:
         raise ExpenseChangeError(f"Expense {expense_id} was not found.")
 
@@ -325,7 +325,7 @@ def set_budget(path: Path, month: str, category: str, amount_cents: int) -> None
 
 
 def remove_budget(path: Path, month: str, category: str) -> bool:
-    uri = _existing_database_uri(path, mode="rw")
+    uri = existing_database_uri(path, mode="rw")
     if uri is None:
         return False
 
@@ -349,7 +349,7 @@ def _select_budgets(connection: sqlite3.Connection, month: str) -> dict[str, int
 
 
 def read_budgets(path: Path, month: str) -> dict[str, int]:
-    uri = _existing_database_uri(path, mode="ro")
+    uri = existing_database_uri(path, mode="ro")
     if uri is None:
         return {}
 
@@ -360,7 +360,7 @@ def read_budgets(path: Path, month: str) -> dict[str, int]:
 def read_budget_activity(
     path: Path, month: str, *, start: date, end: date
 ) -> tuple[dict[str, int], list[Expense]]:
-    uri = _existing_database_uri(path, mode="ro")
+    uri = existing_database_uri(path, mode="ro")
     if uri is None:
         return {}, []
 
@@ -419,7 +419,7 @@ def import_expenses(path: Path, source: str, rows: list[ImportRow], *, dry_run: 
         return 0
 
     if dry_run:
-        uri = _existing_database_uri(path, mode="ro")
+        uri = existing_database_uri(path, mode="ro")
         if uri is None:
             return len(rows)
         with closing(sqlite3.connect(uri, uri=True, autocommit=False)) as connection:
