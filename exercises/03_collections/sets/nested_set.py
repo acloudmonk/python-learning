@@ -6,9 +6,8 @@
 #     {"papaya", "guava", "kiwi"},
 # }
 
-# Here's an example using tuples. In this example, the outer structure is a tuple
-# containing sets as its elements. Tuples are immutable and, therefore, hashable,
-# which makes them suitable for use in structures like sets.
+# A tuple can contain mutable sets. A tuple is hashable only when each
+# of its elements is hashable, so this tuple cannot be an element of a set.
 nested_set = (
     {"apple", "banana", "guava"},
     {"orange", "berry"},

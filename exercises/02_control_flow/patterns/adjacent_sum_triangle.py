@@ -1,7 +1,7 @@
 # 3 2 1 2 3
 #  5 3 3 5
 #   8 6 8
-#   14 14
+#    14 14
 #     28
 
 rows = 5  # We can change the number of rows as needed
@@ -17,7 +17,7 @@ for i in range(rows):
     # main logic where we are updating the
     # row_list with newly created values in temp_list
     temp_list = []
-    for l in range(0, row_list.__len__() - 1):
+    for l in range(len(row_list) - 1):
         temp_list.append(row_list[l] + row_list[l + 1])
     row_list = temp_list
     print()

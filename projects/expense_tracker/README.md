@@ -1,0 +1,28 @@
+# Expense Tracker
+
+Record expenses and summarize them by category with an installable Python 3.12+ command-line tool. It uses the standard library at runtime. Amounts are stored as integer cents, and SQLite transactions keep the records consistent across runs.
+
+## Install and run
+
+From this project directory in PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+.\.venv\Scripts\expense-tracker.exe add "Lunch" 12.50 --category Food
+.\.venv\Scripts\expense-tracker.exe add "Bus fare" 2.75 --category Travel
+.\.venv\Scripts\expense-tracker.exe list
+.\.venv\Scripts\expense-tracker.exe summary
+```
+
+Amounts use one currency per database. Enter a positive amount with up to two decimal places. Categories are grouped without regard to case. The default database is `expenses.sqlite3` in your working directory. To use a different file, pass `--data-file PATH` before the command. Keep custom expense databases outside the repository.
+
+The source in `src/expense_tracker/` keeps command-line input and output in `cli.py` and database operations in `storage.py`. The `Expense` dataclass defines each record. [argparse](https://docs.python.org/3/library/argparse.html) · [dataclasses](https://docs.python.org/3/library/dataclasses.html) · [sqlite3](https://docs.python.org/3/library/sqlite3.html)
+
+## Test
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+The tests run the installed package in separate processes to verify persistence across launches.

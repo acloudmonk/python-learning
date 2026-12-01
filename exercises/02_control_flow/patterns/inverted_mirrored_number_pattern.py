@@ -14,6 +14,7 @@ for i in range(rows):
     for k in range(1, 2 * i):
         print(" ", end="")
     # Print decreasing numbers
-    for l in range(rows - i, 0, -1):
-        print(l, end="")
+    descending_start = rows - max(i, 1)
+    for digit in range(descending_start, 0, -1):
+        print(digit, end="")
     print()

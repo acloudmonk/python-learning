@@ -10,16 +10,29 @@ From the repository root in PowerShell:
 
 ```powershell
 python --version
-python "Python-Basic/Stage-1 Initial/fahrenheit_to_celsius.py"
+python "exercises/01_basics/fahrenheit_to_celsius.py"
 ```
 
 The existing exercises use the standard library. For later projects with dependencies, create a `.venv` in the project directory and declare the dependencies in `pyproject.toml`. [Virtual environments](https://docs.python.org/3/tutorial/venv.html) · [Writing `pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
 
-Run the palindrome and calculator tests from the repository root with Python's built-in test runner. [Test discovery](https://docs.python.org/3/library/unittest.html#test-discovery)
+Run the exercise tests from the repository root with Python's built-in test runner. [Test discovery](https://docs.python.org/3/library/unittest.html#test-discovery)
 
 ```powershell
-python -m unittest discover -s "Python-Basic/Stage-3 loops" -v
+python -m unittest discover -s exercises/02_control_flow -v
+python -m unittest discover -s exercises/04_functions_and_modules -v
+python -m unittest discover -s exercises/05_files_and_exceptions -v
 ```
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `exercises/01_basics/` | Syntax, input, and arithmetic |
+| `exercises/02_control_flow/` | Conditionals, loops, and patterns |
+| `exercises/03_collections/` | Strings, lists, tuples, sets, and dictionaries |
+| `exercises/04_functions_and_modules/` | Importable palindrome and calculator exercises with tests |
+| `exercises/05_files_and_exceptions/` | Word frequencies, file input, and CSV and JSON reports |
+| `projects/expense_tracker/` | An installable CLI with SQLite storage and integration tests |
 
 ## Course references
 
@@ -39,13 +52,13 @@ Use the Python documentation for language and library behavior. Harvard's curren
 
 | Weeks | Milestone |
 | --- | --- |
-| 1-2 | Use the [number palindrome](Python-Basic/Stage-3%20loops/number_palindrome.py) and [dictionary calculator](Python-Basic/Stage-3%20loops/dictionary_calculator.py) to practice separating logic from input and output. Run the existing tests for ordinary inputs, zero, and invalid input, then try adding a case of your own. |
-| 3 | Build a word-frequency function using dictionaries or `Counter`. Define how it handles punctuation, capitalization, and ties. |
-| 4 | Read a text file with `pathlib`, write a CSV report, and handle missing files. Practice reading and writing JSON before starting the tracker. |
-| 5-6 | Build an expense tracker CLI with `argparse`. Add, list, and summarize expenses, and verify that they persist between runs. |
-| 7-8 | Add type hints and a `dataclass`, package the tracker, and run its tests on pull requests with GitHub Actions. |
+| 1-2 | Use the [number palindrome](exercises/04_functions_and_modules/number_palindrome.py) and [dictionary calculator](exercises/04_functions_and_modules/dictionary_calculator.py) to practice separating logic from input and output. Run the tests and add one case of your own. |
+| 3 | Trace how the [word-frequency function](exercises/05_files_and_exceptions/word_frequency.py) uses `Counter` to group words and sort ties. Try predicting the output for mixed case, punctuation, and accented words. |
+| 4 | Use the same tool to read a UTF-8 text file and write CSV and JSON reports. Try a missing input file and compare the two report formats. |
+| 5-6 | Install the [expense tracker](projects/expense_tracker/README.md). Add, list, and summarize expenses. Close the terminal and open a new one in the same directory to check that the records persist. |
+| 7-8 | Follow the expense record from the CLI to its `dataclass` and SQLite storage. Run the project tests and inspect the [GitHub Actions workflow](.github/workflows/python.yml) to see how it checks pull requests. |
 
-Use descriptive `snake_case` filenames for standalone exercises and record their order in the index. Give the expense tracker its own directory under `projects/` with a README, `pyproject.toml`, `src/expense_tracker/`, and `tests/`. [PEP 8](https://peps.python.org/pep-0008/) · [Exercism Python exercises](https://github.com/exercism/python/tree/main/exercises) · [PyPA sample project](https://github.com/pypa/sampleproject)
+Use descriptive `snake_case` filenames for standalone exercises and record their order in the index. Give each installable project a README, `pyproject.toml`, a `src/` package, and its own tests. [PEP 8](https://peps.python.org/pep-0008/) · [Exercism Python exercises](https://github.com/exercism/python/tree/main/exercises) · [PyPA sample project](https://github.com/pypa/sampleproject)
 
 ## GitHub workflow
 
