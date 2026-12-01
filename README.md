@@ -15,6 +15,12 @@ python "Python-Basic/Stage-1 Initial/fahrenheit_to_celsius.py"
 
 The existing exercises use the standard library. For later projects with dependencies, create a `.venv` in the project directory and declare the dependencies in `pyproject.toml`. [Virtual environments](https://docs.python.org/3/tutorial/venv.html) · [Writing `pyproject.toml`](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
 
+Run the palindrome and calculator tests from the repository root with Python's built-in test runner. [Test discovery](https://docs.python.org/3/library/unittest.html#test-discovery)
+
+```powershell
+python -m unittest discover -s "Python-Basic/Stage-3 loops" -v
+```
+
 ## Course references
 
 Use the Python documentation for language and library behavior. Harvard's current CS50P course pages include lecture notes, videos, and problem sets. Start with the linked topics and use the shorter videos for review. [CS50P course](https://cs50.harvard.edu/python/weeks/) · [Lecture playlist on YouTube](https://www.youtube.com/playlist?list=PLhQjrBD2T3817j24-GogXmWqO5Q5vYy0V) · [CS50P Shorts](https://cs50.harvard.edu/python/shorts/)
@@ -33,7 +39,7 @@ Use the Python documentation for language and library behavior. Harvard's curren
 
 | Weeks | Milestone |
 | --- | --- |
-| 1-2 | Extract an `is_palindrome()` function from the [number palindrome](Python-Basic/Stage-3%20loops/number_palindrome.py) exercise and fix its digit reversal. Refactor the [dictionary calculator](Python-Basic/Stage-3%20loops/dictionary_calculator.py) so arithmetic can be tested separately from the menu. Cover ordinary inputs, zero, and invalid input. |
+| 1-2 | Use the [number palindrome](Python-Basic/Stage-3%20loops/number_palindrome.py) and [dictionary calculator](Python-Basic/Stage-3%20loops/dictionary_calculator.py) to practice separating logic from input and output. Run the existing tests for ordinary inputs, zero, and invalid input, then try adding a case of your own. |
 | 3 | Build a word-frequency function using dictionaries or `Counter`. Define how it handles punctuation, capitalization, and ties. |
 | 4 | Read a text file with `pathlib`, write a CSV report, and handle missing files. Practice reading and writing JSON before starting the tracker. |
 | 5-6 | Build an expense tracker CLI with `argparse`. Add, list, and summarize expenses, and verify that they persist between runs. |

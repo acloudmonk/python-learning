@@ -29,7 +29,7 @@ Run each section in the order shown. The outline holds the sequence so filenames
 
 ## Loops
 
-Review dictionaries before the dictionary-based calculator. The number palindrome is the first debugging exercise in the [roadmap](README.md#eight-week-roadmap).
+Review dictionaries before the dictionary-based calculator. The number palindrome and dictionary calculator both have automated tests you can run from the [README](README.md#run-an-exercise).
 
 1. [Count to ten](Python-Basic/Stage-3%20loops/count_to_ten.py)
 2. [Even numbers in range](Python-Basic/Stage-3%20loops/even_numbers_in_range.py)
