@@ -16,6 +16,13 @@ class Expense:
     spent_on: date | None = None
 
 
+@dataclass(frozen=True)
+class ImportRow:
+    transaction_id: str
+    expense: Expense
+    line_number: int
+
+
 def _has_expense_dates(connection: sqlite3.Connection) -> bool:
     return any(column[1] == "spent_on" for column in connection.execute("PRAGMA table_info(expenses)"))
 
