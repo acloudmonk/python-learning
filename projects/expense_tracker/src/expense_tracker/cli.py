@@ -17,6 +17,7 @@ from .storage import (
     import_expenses,
     read_budget_activity,
     read_budgets,
+    read_expense_details,
     read_expenses,
     remove_budget,
     set_budget,
@@ -43,6 +44,35 @@ def format_amount(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     whole, fraction = divmod(abs(cents), 100)
     return f"{sign}{whole}.{fraction:02d}"
+
+
+def parse_expense_id(text: str) -> int:
+    try:
+        expense_id = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("use a positive expense ID") from None
+    if not 1 <= expense_id <= 2**63 - 1:
+        raise argparse.ArgumentTypeError("use a positive expense ID within SQLite's integer range")
+    return expense_id
+
+
+def show_expense(path: Path, expense_id: int) -> int:
+    details = read_expense_details(path, expense_id)
+    if details is None:
+        print(f"Expense {expense_id} was not found.", file=sys.stderr)
+        return 1
+
+    item = details.expense
+    print(f"ID\t{item.id}")
+    print(f"Date\t{item.spent_on.isoformat() if item.spent_on is not None else 'Unknown'}")
+    print(f"Amount\t{format_amount(item.amount_cents)}")
+    print(f"Category\t{item.category}")
+    print(f"Description\t{item.description}")
+    if details.import_origin is not None:
+        source, transaction_id = details.import_origin
+        print(f"Import source\t{source}")
+        print(f"Transaction ID\t{transaction_id}")
+    return 0
 
 
 def write_summary_csv(path: Path, rows: list[tuple[str, str]]) -> None:
@@ -168,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     listing.add_argument("--from", dest="start", type=parse_date, metavar="YYYY-MM-DD", help="Earliest date")
     listing.add_argument("--to", dest="end", type=parse_date, metavar="YYYY-MM-DD", help="Latest date")
     listing.add_argument("--show-date", action="store_true", help="Include a date column")
+    listing.add_argument("--show-id", action="store_true", help="Include the tracker expense ID")
     summary = commands.add_parser("summary", help="Show totals by category")
     summary.set_defaults(category=None)
     summary.add_argument("--month", type=parse_month, metavar="YYYY-MM", help="Report on this month")
@@ -190,6 +221,11 @@ def main(argv: list[str] | None = None) -> int:
     importer.add_argument("--source", type=non_empty, required=True, help="Stable name for the source")
     importer.add_argument("--dry-run", action="store_true", help="Validate and preview without writing")
 
+    expense = commands.add_parser("expense", help="Inspect an expense by tracker ID")
+    expense_commands = expense.add_subparsers(dest="expense_command", required=True)
+    expense_show = expense_commands.add_parser("show", help="Show expense details and import source")
+    expense_show.add_argument("expense_id", type=parse_expense_id, metavar="ID")
+
     args = parser.parse_args(argv)
 
     if args.command == "list" and args.start and args.end and args.start > args.end:
@@ -198,6 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         summary.error("--csv requires --month")
 
     try:
+        if args.command == "expense":
+            return show_expense(args.data_file, args.expense_id)
         if args.command == "import":
             return run_import_command(args)
         if args.command == "budget":
@@ -233,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.show_date:
                 spent_on = item.spent_on.isoformat() if item.spent_on is not None else "Unknown"
                 row = f"{spent_on}\t{row}"
+            if args.show_id:
+                row = f"{item.id}\t{row}"
             print(row)
     else:
         totals: Counter[str] = Counter()

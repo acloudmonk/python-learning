@@ -576,3 +576,31 @@ class ExpenseTrackerTests(unittest.TestCase):
         listing = self.run_tracker("list")
         self.assertEqual(listing.returncode, 0, listing.stderr)
         self.assertEqual(listing.stdout.splitlines(), ["0.10\tfood\tCoffee"])
+
+    def test_expense_ids_allow_inspecting_import_origin(self):
+        path = self.write_import("external-42,2024-02-29,Coffee,Food,0.10\n")
+        imported = self.run_tracker("import", str(path), "--source", "Sample statement")
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+        listing = self.run_tracker("list", "--show-id", "--show-date")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(listing.stdout.strip(), "1\t2024-02-29\t0.10\tfood\tCoffee")
+
+        details = self.run_tracker("expense", "show", "1")
+        self.assertEqual(details.returncode, 0, details.stderr)
+        for field in (
+            "ID\t1", "Date\t2024-02-29", "Amount\t0.10", "Category\tfood",
+            "Description\tCoffee", "Import source\tsample statement", "Transaction ID\texternal-42",
+        ):
+            self.assertIn(field, details.stdout.splitlines())
+
+    def test_unknown_and_invalid_expense_ids_do_not_create_database(self):
+        for expense_id, status, message in (
+            ("1", 1, "Expense 1 was not found."),
+            ("0", 2, "positive expense ID"),
+            ("9223372036854775808", 2, "SQLite's integer range"),
+        ):
+            with self.subTest(expense_id=expense_id):
+                result = self.run_tracker("expense", "show", expense_id)
+                self.assertEqual(result.returncode, status)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.data_file.exists())

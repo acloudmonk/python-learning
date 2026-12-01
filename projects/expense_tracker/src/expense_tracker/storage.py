@@ -14,6 +14,13 @@ class Expense:
     category: str
     amount_cents: int
     spent_on: date | None = None
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class ExpenseDetails:
+    expense: Expense
+    import_origin: tuple[str, str] | None
 
 
 @dataclass(frozen=True)
@@ -116,12 +123,16 @@ def _select_expenses(
     category: str | None = None,
     start: date | None = None,
     end: date | None = None,
+    expense_id: int | None = None,
 ) -> list[Expense]:
     # Older databases can be viewed without running a write migration.
     date_column = "spent_on" if _has_expense_dates(connection) else "NULL"
-    query = f"SELECT description, category, amount_cents, {date_column} FROM expenses"
+    query = f"SELECT description, category, amount_cents, {date_column}, id FROM expenses"
     filters: list[str] = []
-    parameters: list[str] = []
+    parameters: list[str | int] = []
+    if expense_id is not None:
+        filters.append("id = ?")
+        parameters.append(expense_id)
     if category is not None:
         filters.append("category = ?")
         parameters.append(category)
@@ -138,8 +149,9 @@ def _select_expenses(
         Expense(
             description, stored_category, cents,
             date.fromisoformat(spent_on) if spent_on is not None else None,
+            id=record_id,
         )
-        for description, stored_category, cents, spent_on in rows
+        for description, stored_category, cents, spent_on, record_id in rows
     ]
 
 
@@ -148,6 +160,24 @@ def _has_table(connection: sqlite3.Connection, table: str) -> bool:
         "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", (table,)
     )
     return result.fetchone() is not None
+
+
+def read_expense_details(path: Path, expense_id: int) -> ExpenseDetails | None:
+    uri = _existing_database_uri(path, mode="ro")
+    if uri is None:
+        return None
+
+    with closing(sqlite3.connect(uri, uri=True, autocommit=False)) as connection:
+        matches = _select_expenses(connection, expense_id=expense_id)
+        if not matches:
+            return None
+        origin = None
+        if _has_table(connection, "expense_imports"):
+            origin = connection.execute(
+                "SELECT source, transaction_id FROM expense_imports WHERE expense_id = ?",
+                (expense_id,),
+            ).fetchone()
+        return ExpenseDetails(matches[0], origin)
 
 
 def set_budget(path: Path, month: str, category: str, amount_cents: int) -> None:
