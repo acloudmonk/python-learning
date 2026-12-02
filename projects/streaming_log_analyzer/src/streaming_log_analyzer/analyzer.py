@@ -14,12 +14,17 @@ class Summary:
     client_errors: int = 0
     server_errors: int = 0
     endpoints: Counter[str] = field(default_factory=Counter)
+    endpoint_errors: Counter[str] = field(default_factory=Counter)
+
+    @property
+    def errors(self) -> int:
+        return self.client_errors + self.server_errors
 
     @property
     def error_rate(self) -> float:
         if not self.requests:
             return 0.0
-        return (self.client_errors + self.server_errors) / self.requests
+        return self.errors / self.requests
 
     def busiest(self, limit: int) -> list[tuple[str, int]]:
         return nsmallest(limit, self.endpoints.items(), key=lambda item: (-item[1], item[0]))
@@ -59,10 +64,12 @@ def summarize(lines: Iterable[bytes]) -> Summary:
         status, endpoint = record
         summary.requests += 1
         summary.endpoints[endpoint] += 1
-        if 400 <= status < 500:
-            summary.client_errors += 1
-        elif 500 <= status < 600:
-            summary.server_errors += 1
+        if status >= 400:
+            summary.endpoint_errors[endpoint] += 1
+            if status < 500:
+                summary.client_errors += 1
+            else:
+                summary.server_errors += 1
     return summary
 
 

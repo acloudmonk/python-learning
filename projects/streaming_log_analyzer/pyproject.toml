@@ -12,6 +12,7 @@ dependencies = []
 
 [project.scripts]
 log-analyze = "streaming_log_analyzer.cli:main"
+log-compare = "streaming_log_analyzer.compare:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

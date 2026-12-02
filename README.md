@@ -86,6 +86,8 @@ Use the [multi-repository report](projects/github_issue_reporter/README.md#compa
 
 The [streaming log analyzer](projects/streaming_log_analyzer/README.md) uses a generator to process request logs line by line. Run the benchmark to compare streaming and whole-file memory use while checking that both approaches calculate the same totals.
 
+Use the [log regression checker](projects/streaming_log_analyzer/README.md#check-for-an-error-rate-regression) to compare error rates and turn an overall threshold into an exit code a CI job can use.
+
 ## GitHub workflow
 
 1. Start a focused feature branch from current `main` for each change.

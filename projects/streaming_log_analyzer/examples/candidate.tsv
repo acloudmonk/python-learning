@@ -1,0 +1,7 @@
+503	/health
+200	/api/tickets?state=open
+503	/api/tickets
+404	/auth
+malformed row
+204	/health
+200	/api/tickets?state=closed
