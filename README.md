@@ -79,6 +79,8 @@ The [backup and restore milestone](projects/expense_tracker/README.md#back-up-an
 
 The [GitHub issue reporter](projects/github_issue_reporter/README.md) gives you practice making HTTP requests, following pagination, handling rate limits, and testing with mocked responses. Run it on a public repository and trace how it turns issue records into a Markdown report.
 
+Use the [multi-repository report](projects/github_issue_reporter/README.md#compare-repositories-in-one-report) to study bounded concurrency, stable output order, and partial failures.
+
 ## GitHub workflow
 
 1. Start a focused feature branch from current `main` for each change.
