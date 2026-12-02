@@ -128,6 +128,10 @@ expenses-*.sqlite3
 expenses-*.sqlite3-*
 .expense-tracker-copy-*/
 
+# Local job queue data and SQLite sidecar files
+jobs.sqlite3
+jobs.sqlite3-*
+
 # Desktop metadata
 .DS_Store
 Thumbs.db

@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile the exercises and project
-        run: python -W error::SyntaxWarning -m compileall -q -f exercises projects/expense_tracker/src projects/streaming_log_analyzer/src
+        run: python -W error::SyntaxWarning -m compileall -q -f exercises projects/expense_tracker/src projects/streaming_log_analyzer/src projects/job_queue_api/src
       - name: Run exercise tests
         shell: bash
         run: |
@@ -70,4 +70,10 @@ jobs:
         shell: bash
         run: |
           python -m pip install --no-deps .
+          python -m unittest discover -s tests -v
+      - name: Install and test the Job Queue API
+        working-directory: projects/job_queue_api
+        shell: bash
+        run: |
+          python -m pip install '.[test]'
           python -m unittest discover -s tests -v
