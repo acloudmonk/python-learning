@@ -33,6 +33,7 @@ python -m unittest discover -s exercises/05_files_and_exceptions -v
 | `exercises/04_functions_and_modules/` | Importable palindrome and calculator exercises with tests |
 | `exercises/05_files_and_exceptions/` | Word frequencies, file input, and CSV and JSON reports |
 | `projects/expense_tracker/` | An installable CLI with SQLite storage and integration tests |
+| `projects/github_issue_reporter/` | An installable CLI for public GitHub issues and Markdown reports |
 
 ## Course references
 
@@ -73,6 +74,10 @@ The [CSV import milestone](projects/expense_tracker/README.md#import-expenses-fr
 The [transaction review milestone](projects/expense_tracker/README.md#review-and-correct-expenses) adds expense IDs, local corrections, voids, and a history that preserves original values for re-imports.
 
 The [backup and restore milestone](projects/expense_tracker/README.md#back-up-and-restore-the-database) uses SQLite snapshots, integrity checks, and explicit recovery destinations to recover the complete tracker state.
+
+## HTTP API project
+
+The [GitHub issue reporter](projects/github_issue_reporter/README.md) gives you practice making HTTP requests, following pagination, handling rate limits, and testing with mocked responses. Run it on a public repository and trace how it turns issue records into a Markdown report.
 
 ## GitHub workflow
 
