@@ -2,8 +2,10 @@ import contextlib
 import io
 import json
 import unittest
+from http.client import IncompleteRead
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -68,6 +70,11 @@ class GitHubTests(unittest.TestCase):
                 with self.assertRaisesRegex(GitHubError, "unexpected issue"):
                     fetch_issues("example/project", state="open", limit=2)
 
+    def test_incomplete_http_response_is_a_reportable_failure(self):
+        with patch.object(api, "urlopen", side_effect=IncompleteRead(b"[", 10)):
+            with self.assertRaisesRegex(GitHubError, "Could not read the response from GitHub"):
+                fetch_issues("example/project", state="open", limit=2)
+
 
 class ReporterTests(unittest.TestCase):
     def test_writes_markdown_with_escaped_issue_titles_and_canonical_links(self):
@@ -108,3 +115,82 @@ class ReporterTests(unittest.TestCase):
             cli.render_report("example/project", "open", []),
             "# GitHub issues for example\\/project\n\nState: open · Issues listed: 0\n\nNo matching issues.\n",
         )
+
+    def test_batch_fetches_concurrently_and_keeps_input_order(self):
+        completed_second = Event()
+        completed = []
+
+        def fetch(repository, *, state, limit):
+            self.assertEqual((state, limit), ("all", 2))
+            if repository == "example/zeta":
+                self.assertTrue(completed_second.wait(5), "The second repository never ran")
+                completed.append(repository)
+                return [Issue(3, "First issue", "closed")]
+
+            completed.append(repository)
+            completed_second.set()
+            return [Issue(4, "Second issue", "open")]
+
+        with TemporaryDirectory() as folder:
+            destination = Path(folder) / "batch.md"
+            with patch.object(cli, "fetch_issues", side_effect=fetch), contextlib.redirect_stdout(io.StringIO()):
+                status = cli.main([
+                    "example/zeta", "example/alpha", "--state", "all", "--limit", "2",
+                    "--output", str(destination),
+                ])
+            self.assertEqual(status, 0)
+            self.assertEqual(completed, ["example/alpha", "example/zeta"])
+            report = destination.read_text(encoding="utf-8")
+            self.assertLess(report.index(r"## example\/zeta"), report.index(r"## example\/alpha"))
+            self.assertIn("https://github.com/example/zeta/issues/3", report)
+            self.assertIn("https://github.com/example/alpha/issues/4", report)
+
+    def test_batch_keeps_successes_and_reports_repository_failures(self):
+        def request(url, *, timeout):
+            if "/missing/" in url.full_url:
+                raise HTTPError(url.full_url, 404, "Missing", {}, io.BytesIO())
+            if "/limited/" in url.full_url:
+                raise HTTPError(url.full_url, 429, "Limited", {"Retry-After": "30"}, io.BytesIO())
+            return response([record(3)])
+
+        with TemporaryDirectory() as folder:
+            destination = Path(folder) / "batch.md"
+            errors = io.StringIO()
+            with (
+                patch.object(api, "urlopen", side_effect=request) as fetch,
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(errors),
+            ):
+                status = cli.main(["example/missing", "example/good", "example/limited", "--output", str(destination)])
+            self.assertEqual(status, 3)
+            self.assertEqual(fetch.call_count, 3)
+            self.assertIn("See their sections in the report", errors.getvalue())
+            report = destination.read_text(encoding="utf-8")
+            self.assertIn("Repositories reported: 1 of 3", report)
+            self.assertIn("https://github.com/example/good/issues/3", report)
+            self.assertIn("could not find the public repository", report)
+            self.assertIn("Retry after 30 seconds", report)
+
+    def test_batch_with_no_successes_does_not_create_report(self):
+        with TemporaryDirectory() as folder:
+            destination = Path(folder) / "batch.md"
+            errors = io.StringIO()
+            with (
+                patch.object(cli, "fetch_issues", side_effect=[GitHubError("Missing"), GitHubError("Timed out")]),
+                contextlib.redirect_stderr(errors),
+            ):
+                status = cli.main(["example/one", "example/two", "--output", str(destination)])
+            self.assertEqual(status, 1)
+            self.assertFalse(destination.exists())
+            self.assertIn("example/one:", errors.getvalue())
+            self.assertIn("example/two:", errors.getvalue())
+
+    def test_duplicate_repositories_are_rejected_before_network_requests(self):
+        with (
+            patch.object(cli, "fetch_issues") as fetch,
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as caught,
+        ):
+            cli.main(["example/project", "EXAMPLE/Project", "--output", "report.md"])
+        self.assertEqual(caught.exception.code, 2)
+        fetch.assert_not_called()

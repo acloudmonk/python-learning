@@ -4,7 +4,8 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from urllib.error import HTTPError, URLError
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
@@ -69,8 +70,8 @@ def _read_page(url: str) -> tuple[list, str | None]:
     except HTTPError as error:
         with error:
             raise GitHubError(_http_error(error)) from error
-    except (URLError, TimeoutError) as error:
-        raise GitHubError(f"Could not reach GitHub: {error}") from error
+    except (OSError, HTTPException) as error:
+        raise GitHubError(f"Could not read the response from GitHub: {error}") from error
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise GitHubError("GitHub returned invalid JSON.") from error
 
