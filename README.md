@@ -34,6 +34,7 @@ python -m unittest discover -s exercises/05_files_and_exceptions -v
 | `exercises/05_files_and_exceptions/` | Word frequencies, file input, and CSV and JSON reports |
 | `projects/expense_tracker/` | An installable CLI with SQLite storage and integration tests |
 | `projects/github_issue_reporter/` | An installable CLI for public GitHub issues and Markdown reports |
+| `projects/streaming_log_analyzer/` | A request log CLI and a peak-memory benchmark |
 
 ## Course references
 
@@ -80,6 +81,10 @@ The [backup and restore milestone](projects/expense_tracker/README.md#back-up-an
 The [GitHub issue reporter](projects/github_issue_reporter/README.md) gives you practice making HTTP requests, following pagination, handling rate limits, and testing with mocked responses. Run it on a public repository and trace how it turns issue records into a Markdown report.
 
 Use the [multi-repository report](projects/github_issue_reporter/README.md#compare-repositories-in-one-report) to study bounded concurrency, stable output order, and partial failures.
+
+## Streaming and performance project
+
+The [streaming log analyzer](projects/streaming_log_analyzer/README.md) uses a generator to process request logs line by line. Run the benchmark to compare streaming and whole-file memory use while checking that both approaches calculate the same totals.
 
 ## GitHub workflow
 
