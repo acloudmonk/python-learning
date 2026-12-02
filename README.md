@@ -72,6 +72,8 @@ The [CSV import milestone](projects/expense_tracker/README.md#import-expenses-fr
 
 The [transaction review milestone](projects/expense_tracker/README.md#review-and-correct-expenses) adds expense IDs, local corrections, voids, and a history that preserves original values for re-imports.
 
+The [backup and restore milestone](projects/expense_tracker/README.md#back-up-and-restore-the-database) uses SQLite snapshots, integrity checks, and explicit recovery destinations to recover the complete tracker state.
+
 ## GitHub workflow
 
 1. Start a focused feature branch from current `main` for each change.

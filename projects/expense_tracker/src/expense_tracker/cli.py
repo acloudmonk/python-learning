@@ -9,6 +9,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
+from .backup import DatabaseSnapshotError, copy_database
 from .csv_import import ExpenseCSVError, read_expense_csv
 from .storage import (
     Expense,
@@ -211,12 +212,23 @@ def run_import_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_database_copy(action: str, source: Path, destination: Path) -> int:
+    try:
+        copy_database(source, destination)
+    except (DatabaseSnapshotError, OSError, sqlite3.Error) as error:
+        print(f"Could not complete the {action}: {error}", file=sys.stderr)
+        return 1
+
+    label = "Backup" if action == "backup" else "Restored database"
+    print(f"{label} saved to {destination}.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--data-file",
         type=Path,
-        default=Path("expenses.sqlite3"),
         help="SQLite file (default: expenses.sqlite3 in the working directory)",
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -267,7 +279,21 @@ def main(argv: list[str] | None = None) -> int:
     for command in (expense_show, expense_edit, expense_void):
         command.add_argument("expense_id", type=parse_expense_id, metavar="ID")
 
+    backup = commands.add_parser("backup", help="Save a standalone copy of the expense database")
+    backup.add_argument("destination", type=Path, metavar="DESTINATION")
+    restore = commands.add_parser("restore", help="Validate and restore a backup to a new file")
+    restore.add_argument("backup_file", type=Path, metavar="BACKUP_FILE")
+    restore.add_argument("--to", type=Path, required=True, metavar="DESTINATION")
+
     args = parser.parse_args(argv)
+
+    if args.command == "restore":
+        if args.data_file is not None:
+            restore.error("use --to to choose the restored database path")
+        return run_database_copy("restore", args.backup_file, args.to)
+
+    if args.data_file is None:
+        args.data_file = Path("expenses.sqlite3")
 
     if args.command == "list" and args.start and args.end and args.start > args.end:
         listing.error("--from must be on or before --to")
@@ -278,6 +304,8 @@ def main(argv: list[str] | None = None) -> int:
             expense_edit.error("provide at least one of --description, --category, or --date")
 
     try:
+        if args.command == "backup":
+            return run_database_copy("backup", args.data_file, args.destination)
         if args.command == "expense":
             return run_expense_command(args)
         if args.command == "import":

@@ -85,6 +85,18 @@ Use `list --show-id` to find an expense's tracker ID. That ID works with `expens
 
 Edits can change the description, category, or date. The tracker records the previous details and a UTC timestamp in the same SQLite transaction as each change. Voided expenses stay visible in `expense show` and in lists with `--include-voided`. Default lists, summaries, exports, and budget reports only count active expenses. Re-import checks the original imported details and preserves local corrections and voids. [SQLite transactions](https://sqlite.org/lang_transaction.html)
 
+## Back up and restore the database
+
+A backup is one standalone SQLite file containing expenses, budgets, imports, and correction history. `backup` reads the current database, or the database selected with `--data-file`. SQLite's backup API includes committed records even when they are still in a write-ahead log.
+
+```powershell
+.\.venv\Scripts\expense-tracker.exe backup "$env:TEMP/expenses-backup.sqlite3"
+.\.venv\Scripts\expense-tracker.exe restore "$env:TEMP/expenses-backup.sqlite3" --to "$env:TEMP/expenses-restored.sqlite3"
+.\.venv\Scripts\expense-tracker.exe --data-file "$env:TEMP/expenses-restored.sqlite3" summary
+```
+
+Both commands require an unused destination filename in an existing directory. They check SQLite integrity, foreign keys, and the expense tracker table layout before saving the copy. `restore` requires an explicit `--to` path and leaves the current database and backup file untouched. Use `--data-file` on later commands when you want to work with the recovered copy. Store backups outside the repository with the same care as the original database. [SQLite Backup API](https://sqlite.org/backup.html) · [SQLite integrity checks](https://sqlite.org/pragma.html#pragma_integrity_check)
+
 ## Build a distribution
 
 From this project directory, with the virtual environment created above:
