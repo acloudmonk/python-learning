@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "python-learning-github-issue-reporter"
+version = "0.1.0"
+description = "Generate a Markdown report from public GitHub issues"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+github-issue-report = "github_issue_reporter.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
