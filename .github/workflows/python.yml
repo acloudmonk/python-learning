@@ -49,3 +49,13 @@ jobs:
         run: |
           python -m pip install --no-deps dist/*.whl
           python -m unittest discover -s tests -v
+      - name: Check out the original v0.1.0 tracker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: c7fab752a7d0b355eec63de339bc87581e50b7e8
+          path: release-baseline
+          persist-credentials: false
+      - name: Test a wheel upgrade from v0.1.0
+        working-directory: projects/expense_tracker
+        shell: bash
+        run: python tests/release_smoke.py ../../release-baseline/projects/expense_tracker dist/*.whl
