@@ -2,6 +2,8 @@
 
 Record expenses and summarize them by category with an installable Python 3.12+ command-line tool. It uses the standard library at runtime. Amounts are stored as integer cents, and SQLite transactions keep the records consistent across runs.
 
+See the [changelog](CHANGELOG.md) for release details.
+
 ## Install and run
 
 From this project directory in PowerShell:
@@ -108,6 +110,18 @@ From this project directory, with the virtual environment created above:
 
 `build` creates a source archive (`.tar.gz`), then builds the installable wheel (`.whl`) from that archive. Both files appear in `dist/`. To test the wheel yourself, install it in a fresh virtual environment with `python -m pip install` followed by the wheel's path. [PyPA packaging tutorial](https://packaging.python.org/en/latest/tutorials/packaging-projects/) · [Build documentation](https://build.pypa.io/en/stable/)
 
+## Upgrade from 0.1.0
+
+Install the new wheel into the virtual environment you use for the tracker. Make a snapshot with the new command before your first write to the upgraded database. The following example uses the default database in your working directory. Pass `--data-file PATH` before `backup` or `list` if you use a custom file.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --upgrade .\dist\python_learning_expense_tracker-0.2.0-py3-none-any.whl
+.\.venv\Scripts\expense-tracker.exe backup "$env:TEMP/expenses-before-v0.2.sqlite3"
+.\.venv\Scripts\expense-tracker.exe list --show-date
+```
+
+An original 0.1.0 record has no expense date. It appears as `Unknown` and counts toward the all-time summary. The first command that writes dated expenses upgrades the schema. To go back to 0.1.0, use the pre-upgrade snapshot as the source for recovery and point the old installation at a separate copy of that snapshot.
+
 ## Test
 
 ```powershell
@@ -115,3 +129,5 @@ From this project directory, with the virtual environment created above:
 ```
 
 The tests run the installed `expense-tracker` command and the `python -m expense_tracker` entry point in separate processes. GitHub Actions builds and tests the wheel on Linux with Python 3.12 and 3.15 and on Windows with Python 3.12. [Python workflow](../../.github/workflows/python.yml)
+
+The workflow also installs the original 0.1.0 tracker, creates a database, then installs the new wheel over it. The release smoke test exercises import, correction, monthly CSV export, backup, and restore against the upgraded database.
