@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile the exercises and project
-        run: python -W error::SyntaxWarning -m compileall -q -f exercises projects/expense_tracker/src projects/streaming_log_analyzer/src projects/job_queue_api/src
+        run: python -W error::SyntaxWarning -m compileall -q -f exercises projects/expense_tracker/src projects/streaming_log_analyzer/src projects/job_queue_api/src projects/timezone_meeting_planner/src
       - name: Run exercise tests
         shell: bash
         run: |
@@ -76,4 +76,10 @@ jobs:
         shell: bash
         run: |
           python -m pip install '.[test]'
+          python -m unittest discover -s tests -v
+      - name: Install and test the time-zone meeting planner
+        working-directory: projects/timezone_meeting_planner
+        shell: bash
+        run: |
+          python -m pip install .
           python -m unittest discover -s tests -v
