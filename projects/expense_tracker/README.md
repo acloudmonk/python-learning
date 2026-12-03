@@ -108,7 +108,18 @@ From this project directory, with the virtual environment created above:
 .\.venv\Scripts\python.exe -m build
 ```
 
-`build` creates a source archive (`.tar.gz`), then builds the installable wheel (`.whl`) from that archive. Both files appear in `dist/`. To test the wheel yourself, install it in a fresh virtual environment with `python -m pip install` followed by the wheel's path. [PyPA packaging tutorial](https://packaging.python.org/en/latest/tutorials/packaging-projects/) · [Build documentation](https://build.pypa.io/en/stable/)
+`build` creates a source archive (`.tar.gz`), then builds the installable wheel (`.whl`) from that archive. Both files appear in `dist/`. Install the wheel into a fresh environment and run the installed command. Use the wheel filename printed by the build if it differs from the example:
+
+```powershell
+$wheelDemo = Join-Path ([IO.Path]::GetTempPath()) ("expense-tracker-wheel-" + [guid]::NewGuid())
+python -m venv $wheelDemo
+$wheelPython = Join-Path $wheelDemo "Scripts/python.exe"
+$wheelTracker = Join-Path $wheelDemo "Scripts/expense-tracker.exe"
+& $wheelPython -m pip install .\dist\python_learning_expense_tracker-0.2.0-py3-none-any.whl
+& $wheelTracker --help
+```
+
+The help output should list commands such as `add`, `list`, and `summary`. [PyPA packaging tutorial](https://packaging.python.org/en/latest/tutorials/packaging-projects/) · [Build documentation](https://build.pypa.io/en/stable/)
 
 ## Upgrade from 0.1.0
 
