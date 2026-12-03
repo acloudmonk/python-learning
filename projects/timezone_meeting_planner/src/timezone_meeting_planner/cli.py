@@ -7,12 +7,10 @@ from timezone_meeting_planner.planner import WorkingHours, find_overlap
 
 
 def _parse_time(value: str) -> time:
-    if re.fullmatch(r"[0-9]{2}:[0-9]{2}", value):
-        try:
-            return time.fromisoformat(value)
-        except ValueError:
-            pass
-    raise ValueError(f"Invalid clock time {value!r}. Use 24-hour HH:MM.")
+    if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        raise ValueError(f"Invalid clock time {value!r}. Use 24-hour HH:MM.")
+    hour, minute = value.split(":")
+    return time(int(hour), int(minute))
 
 
 def _parse_hours(zone_name: str, start: str, end: str) -> WorkingHours:

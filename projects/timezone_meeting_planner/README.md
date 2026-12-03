@@ -21,7 +21,7 @@ Asia/Kolkata: 2026-01-15 14:30:00+05:30 to 2026-01-15 18:00:00+05:30
 ```
 
 - Repeat `--hours ZONE START END` for each person, including people in the same zone who work different hours.
-- The supplied date is the local start date in every zone. Use IANA names such as `America/New_York` and a 24-hour clock. An end earlier than the start means the shift ends the next day. Equal start and end times are invalid.
+- The supplied date is the local start date in every zone. Use IANA names such as `America/New_York` and clock times from `00:00` through `23:59`. An end earlier than the start means the shift ends the next day. Equal start and end times are invalid.
 - Skipped or repeated clock times at a window boundary produce an error. Choose another boundary when a clock change makes a local time nonexistent or ambiguous. A window with valid boundaries can span the change, and its duration reflects elapsed time in UTC.
 - Windows that touch at a single instant have no overlap. The CLI prints `No shared working hours.` and exits successfully when no overlap exists. Invalid input exits with status 2.
 
