@@ -39,6 +39,7 @@ python -m unittest discover -s exercises/05_files_and_exceptions -v
 | `projects/timezone_meeting_planner/` | A CLI for finding shared working hours across time zones |
 | `projects/image_contact_sheet/` | A Pillow CLI for turning a folder of photos into a labeled thumbnail grid |
 | `projects/queue_simulation/` | A seeded simulation that compares customer wait times across staffing levels |
+| `projects/file_snapshot_detector/` | A CLI that records SHA-256 manifests and compares directory snapshots |
 
 ## Course references
 
@@ -100,7 +101,7 @@ Work through these projects in order, one milestone pull request at a time.
 2. [Time-zone meeting planner](projects/timezone_meeting_planner/README.md) — Find overlapping working hours across cities and test daylight-saving changes.
 3. [Image contact-sheet generator](projects/image_contact_sheet/README.md) — Batch images into labeled thumbnails and report unreadable files.
 4. [Queue simulation](projects/queue_simulation/README.md) — Compare wait times under different staffing levels with a reproducible simulation.
-5. File snapshot and change detector — Hash files in chunks, build a portable manifest, and compare snapshots.
+5. [File snapshot and change detector](projects/file_snapshot_detector/README.md) — Hash files in chunks, build a portable manifest, and compare snapshots.
 
 ## GitHub workflow
 

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "python-learning-file-snapshot-detector"
+version = "0.1.0"
+description = "Record and compare SHA-256 snapshots of a directory"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+file-snapshot = "file_snapshot_detector.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
