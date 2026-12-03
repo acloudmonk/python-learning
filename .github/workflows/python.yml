@@ -71,12 +71,6 @@ jobs:
         run: |
           python -m pip install --no-deps .
           python -m unittest discover -s tests -v
-      - name: Install and test the Job Queue API
-        working-directory: projects/job_queue_api
-        shell: bash
-        run: |
-          python -m pip install '.[test]'
-          python -m unittest discover -s tests -v
       - name: Install and test the time-zone meeting planner
         working-directory: projects/timezone_meeting_planner
         shell: bash
@@ -88,6 +82,12 @@ jobs:
         shell: bash
         run: |
           python -m pip install .
+          python -m unittest discover -s tests -v
+      - name: Install and test the Job Queue API
+        working-directory: projects/job_queue_api
+        shell: bash
+        run: |
+          python -m pip install '.[test]'
           python -m unittest discover -s tests -v
       - name: Install and test the queue simulation
         working-directory: projects/queue_simulation

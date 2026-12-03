@@ -35,7 +35,7 @@ python -m unittest discover -s exercises/05_files_and_exceptions -v
 | `projects/expense_tracker/` | An installable CLI with SQLite storage and integration tests |
 | `projects/github_issue_reporter/` | An installable CLI for public GitHub issues and Markdown reports |
 | `projects/streaming_log_analyzer/` | A request log CLI and a peak-memory benchmark |
-| `projects/job_queue_api/` | A FastAPI service and a separate SQLite-backed worker |
+| `projects/job_queue_api/` | A FastAPI service and a SQLite-backed worker for text and contact-sheet jobs |
 | `projects/timezone_meeting_planner/` | A CLI for finding shared working hours across time zones |
 | `projects/image_contact_sheet/` | A Pillow CLI for turning a folder of photos into a labeled thumbnail grid |
 | `projects/queue_simulation/` | A seeded simulation that compares customer wait times across staffing levels |
@@ -102,6 +102,10 @@ Work through these projects in order, one milestone pull request at a time.
 3. [Image contact-sheet generator](projects/image_contact_sheet/README.md) — Batch images into labeled thumbnails and report unreadable files.
 4. [Queue simulation](projects/queue_simulation/README.md) — Compare wait times under different staffing levels with a reproducible simulation.
 5. [File snapshot and change detector](projects/file_snapshot_detector/README.md) — Hash files in chunks, build a portable manifest, and compare snapshots.
+
+## Integration capstone
+
+Follow a contact-sheet job from HTTP submission through the SQLite queue to a downloadable PNG. The worker uses the same renderer as the standalone image contact-sheet project. [Queued contact-sheet walkthrough](projects/job_queue_api/README.md#queued-contact-sheet-capstone)
 
 ## GitHub workflow
 
