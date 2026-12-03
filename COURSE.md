@@ -1,6 +1,6 @@
 # Exercise index
 
-Run each section in the order shown. The outline holds the sequence so filenames can stay descriptive and work as Python module names.
+Use the [eight-week roadmap](README.md#eight-week-roadmap) to find your current topic and completion check. Within a topic, follow the numbered examples in order. Run commands from the repository root unless a project guide specifies another folder.
 
 ## Basics
 
@@ -132,24 +132,37 @@ Use these exercises to practice nested loops and compare your output with the sa
 1. [Number palindrome](exercises/04_functions_and_modules/number_palindrome.py)
 2. [Dictionary calculator](exercises/04_functions_and_modules/dictionary_calculator.py)
 
-Run the [exercise tests](README.md#run-an-exercise), then try adding a case that shows how you expect one of these functions to behave.
+Run the [exercise tests](README.md#run-the-exercise-tests), then add a case in [the functions and modules test file](exercises/04_functions_and_modules/test_functions_and_modules.py) that shows how you expect one of these functions to behave.
 
 ## Files and exceptions
 
 1. [Word frequency](exercises/05_files_and_exceptions/word_frequency.py)
 
-Start with the `word_frequencies()` function, then run the script from the repository root using a UTF-8 file of your choice. Each run creates a new report and reports an error if the destination already exists.
+Start with the `word_frequencies()` function and predict what it will count. From the repository root, create a sample UTF-8 file and generate reports in a new temporary directory:
 
 ```powershell
-python exercises/05_files_and_exceptions/word_frequency.py sample.txt report.csv
-python exercises/05_files_and_exceptions/word_frequency.py sample.txt report.json
-python exercises/05_files_and_exceptions/word_frequency.py sample.txt top_three.csv --top 3
+$demo = Join-Path ([IO.Path]::GetTempPath()) ("python-learning-words-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $demo | Out-Null
+$sample = Join-Path $demo "sample.txt"
+"Python python code code test file" | Set-Content -LiteralPath $sample -Encoding utf8
+$csv = Join-Path $demo "report.csv"
+$json = Join-Path $demo "report.json"
+python exercises/05_files_and_exceptions/word_frequency.py $sample $csv
+python exercises/05_files_and_exceptions/word_frequency.py $sample $json
+python exercises/05_files_and_exceptions/word_frequency.py $sample (Join-Path $demo "top_three.csv") --top 3
+Get-Content -LiteralPath $csv, $json
 ```
 
 Use `--top N` with a positive integer to limit either report format to the first `N` words. The tool sorts by count from highest to lowest and breaks ties alphabetically before applying the limit. Omit the option to report every word.
 
-Both formats preserve accented words. A missing or invalid UTF-8 input file produces an error before any report is created. If writing fails after the tool creates a file, it attempts to remove its incomplete output so you can retry with the same filename.
+Both reports should show `code` and `python` twice, followed by `file` and `test` once. Try a filename that doesn't exist and confirm the command reports an error without creating a report:
 
-## Project
+```powershell
+python exercises/05_files_and_exceptions/word_frequency.py (Join-Path $demo "missing.txt") (Join-Path $demo "missing.csv")
+```
 
-1. [Expense Tracker](projects/expense_tracker/README.md)
+Each run creates a new report and reports an error if the destination already exists. Both formats preserve accented words. Invalid UTF-8 also produces an error before any report is created. If writing fails after the tool creates a file, it attempts to remove its incomplete output so you can retry with the same filename.
+
+## Expense Tracker project
+
+Continue with [weeks 6–8 of the roadmap](README.md#eight-week-roadmap). Start by [installing and running the Expense Tracker](projects/expense_tracker/README.md#install-and-run).

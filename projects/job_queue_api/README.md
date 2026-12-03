@@ -32,7 +32,7 @@ The worker processes supported jobs in ID order and commits `succeeded` or `fail
 
 ## Queued contact-sheet capstone
 
-From this project directory, install both local projects. Stage a batch of synthetic images and start the API in the same shell:
+From this project directory, use the virtual environment from [Run locally](#run-locally) to install both local projects. If the word-count demo is still running, stop its server with Ctrl+C before starting the capstone server. Stage a batch of synthetic images and start the API in the same shell:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install ../image_contact_sheet '.[test]'
