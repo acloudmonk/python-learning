@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "python-learning-timezone-meeting-planner"
+version = "0.1.0"
+description = "Find overlapping working hours across time zones"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["tzdata"]
+
+[project.scripts]
+meeting-plan = "timezone_meeting_planner.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -36,6 +36,7 @@ python -m unittest discover -s exercises/05_files_and_exceptions -v
 | `projects/github_issue_reporter/` | An installable CLI for public GitHub issues and Markdown reports |
 | `projects/streaming_log_analyzer/` | A request log CLI and a peak-memory benchmark |
 | `projects/job_queue_api/` | A FastAPI service and a separate SQLite-backed worker |
+| `projects/timezone_meeting_planner/` | A CLI for finding shared working hours across time zones |
 
 ## Course references
 
@@ -94,7 +95,7 @@ Use the [log regression checker](projects/streaming_log_analyzer/README.md#check
 Work through these projects in order, one milestone pull request at a time.
 
 1. [Job Queue API](projects/job_queue_api/README.md) — Submit, process, and inspect a persistent job.
-2. Time-zone meeting planner — Find overlapping working hours across cities and test daylight-saving changes.
+2. [Time-zone meeting planner](projects/timezone_meeting_planner/README.md) — Find overlapping working hours across cities and test daylight-saving changes.
 3. Image contact-sheet generator — Batch images into labeled thumbnails and report unreadable files.
 4. Queue simulation — Compare wait times under different staffing levels with a reproducible simulation.
 5. File snapshot and change detector — Hash files in chunks, build a portable manifest, and compare snapshots.
